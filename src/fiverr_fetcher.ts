@@ -28,7 +28,87 @@ const GIG_URL_PATTERN =
 const CLOUDINARY_PATTERN =
   /https?:\/\/(?:fiverr-res|fiverr-dev-res)\.cloudinary\.com\/[^\s\])>"']+/gi;
 
-const BADGE_PATTERN = /\b(Vetted Pro|Top Rated|Level\s*[12]|Fiverr's Choice|Pro)\b/gi;
+const BADGE_PATTERN =
+  /\b(Vetted Pro|Top Rated(?:\s+Seller)?|Level\s*[12](?:\s+Seller)?|Fiverr'?s Choice|Pro Verified|Rising Talent|Fiverr Select|Pro)\b/gi;
+
+/** Return true if text represents a Cloudflare / PerimeterX / Fiverr bot verification or CAPTCHA page. */
+export function isBotOrCaptchaBlock(text: string): boolean {
+  if (!text) return false;
+  const lower = text.toLowerCase();
+  const signatures = [
+    "attention required! | cloudflare",
+    "attention required",
+    "just a moment...",
+    "it needs a human touch",
+    "access to this page has been denied",
+    "please verify you are a human",
+    "please verify that you are a human",
+    "verify you are a human",
+    "verify you are human",
+    "confirm you are human",
+    "press & hold",
+    "press and hold",
+    "security check",
+    "human verification",
+    "bot verification",
+    "pardon our interruption",
+    "cf-browser-verification",
+    "challenges.cloudflare.com",
+    "why have i been blocked",
+    "px-captcha",
+    "px-block",
+    "shield.perimeterx.net",
+    "our systems have detected unusual traffic",
+    "fiverr.com/captcha",
+    "enable javascript and cookies to continue",
+    "complete the security check",
+  ];
+  for (const sig of signatures) {
+    if (lower.includes(sig)) return true;
+  }
+  if (lower.includes("cloudflare") && (lower.includes("ray id") || lower.includes("turnstile") || lower.includes("ddos protection"))) {
+    return true;
+  }
+  if (lower.includes("perimeterx") || lower.includes("perimeter-x")) {
+    return true;
+  }
+  return false;
+}
+
+/** Sanitize fields so bot challenge text never leaks into title, seller_name, or about_text. */
+export function isCaptchaOrChallengeField(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const lower = value.toLowerCase().trim();
+  const challengePhrases = [
+    "attention required",
+    "cloudflare",
+    "just a moment",
+    "human touch",
+    "access denied",
+    "access to this page has been denied",
+    "verify you are",
+    "press & hold",
+    "press and hold",
+    "security check",
+    "human verification",
+    "bot verification",
+    "pardon our interruption",
+    "perimeterx",
+    "unusual traffic",
+  ];
+  return challengePhrases.some((phrase) => lower.includes(phrase));
+}
+
+/** Parse review count strings supporting 'k' suffixes like '1.2k', '1k+', '500'. */
+export function parseReviewCount(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const cleaned = raw.replace(/,/g, "").trim().toLowerCase();
+  const kMatch = cleaned.match(/^(\d+(?:\.\d+)?)\s*k\+?$/i);
+  if (kMatch) {
+    return Math.round(parseFloat(kMatch[1]) * 1000);
+  }
+  return toInt(cleaned);
+}
 
 export interface SearchResultRecord {
   url: string;
@@ -288,14 +368,9 @@ export function parseSearchPage(
     // Mirror Python markdown.rfind("\n[![", pos-2500, pos): search only within
     // the window immediately preceding this gig link for its card-image marker.
     const windowStart = Math.max(0, entry.pos - 2500);
-    let marker = markdown.lastIndexOf("\n[![", entry.pos);
-    if (marker < windowStart) marker = -1;
-    let cardStart: number;
-    if (marker >= 0 && entry.pos - marker <= 2500) {
-      cardStart = marker;
-    } else {
-      cardStart = Math.max(0, entry.pos - 800);
-    }
+    const windowText = markdown.slice(windowStart, entry.pos);
+    const lastMarker = windowText.lastIndexOf("[![");
+    const cardStart = lastMarker >= 0 ? windowStart + lastMarker : Math.max(0, entry.pos - 800);
     const seg = markdown.slice(cardStart, nextPos);
 
     let query: URLSearchParams;
@@ -307,21 +382,51 @@ export function parseSearchPage(
     const pagePosition = toInt(query.get("pos")) || index + 1;
     const username = entry.canonical.split("/")[3];
 
-    // Title: a markdown link to this gig whose label starts with "I will" etc.
+    // Title: check links pointing to canonical URL.
+    // 1) Prefer "I will...", "Our agency will...", "We will..."
+    // 2) Accept any clean link text >= 8 chars pointing to canonical URL
+    // 3) Fallback to image alt
+    // 4) Fallback to slug title
     let title: string | null = null;
+    let fallbackTitle: string | null = null;
     const linkRe = /\[([^\]\n]{3,350})\]\((https?:\/\/[^)\s]+)\)/gi;
     let lm: RegExpExecArray | null;
     while ((lm = linkRe.exec(seg)) !== null) {
       const label = cleanInline(lm[1]);
       const target = normalizeGigUrl(lm[2]);
-      if (target === entry.canonical && /^(i will|our agency will|we will)/i.test(label)) {
-        title = label;
-        break;
+      if (target === entry.canonical) {
+        if (/^(i will|our agency will|we will)/i.test(label) && !isCaptchaOrChallengeField(label)) {
+          title = label;
+          break;
+        }
+        if (
+          !fallbackTitle &&
+          label.length >= 8 &&
+          !/^(?:from|\$|us\$|€|£|level|top rated|vetted pro|ad|promoted|seller|image|online)\b/i.test(label) &&
+          !isCaptchaOrChallengeField(label)
+        ) {
+          fallbackTitle = label;
+        }
       }
+    }
+    if (!title && fallbackTitle) {
+      title = fallbackTitle;
     }
     if (!title) {
       const imgAlt = /Image\s+\d+\s*:\s*([^\]]+)/i.exec(seg);
-      title = imgAlt ? cleanInline(imgAlt[1]) : null;
+      if (imgAlt) {
+        const altText = cleanInline(imgAlt[1]);
+        if (altText.length >= 6 && !/^(?:gig\s+image|thumbnail|preview)$/i.test(altText) && !isCaptchaOrChallengeField(altText)) {
+          title = altText;
+        }
+      }
+    }
+    if (!title) {
+      const slug = entry.canonical.split("/").pop() || "";
+      title = slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+    if (isCaptchaOrChallengeField(title)) {
+      title = null;
     }
 
     let sellerName: string | null = null;
@@ -330,16 +435,38 @@ export function parseSearchPage(
       "i"
     );
     const pm = profileRe.exec(seg);
-    if (pm) sellerName = cleanInline(pm[1]);
+    if (pm) {
+      const candidate = cleanInline(pm[1]);
+      if (!isCaptchaOrChallengeField(candidate)) {
+        sellerName = candidate;
+      }
+    }
 
     const badges = unique(
       Array.from(seg.matchAll(BADGE_PATTERN)).map((x) => x[1])
     );
     const level =
-      badges.find((b) => /^(level|top rated|vetted pro)/i.test(b)) || null;
+      badges.find((b) => /^(level\s*[12]|top rated|vetted pro|pro verified|rising talent)/i.test(b)) || null;
 
-    const ratingMatch = /\*\*([1-5](?:\.\d)?)\*\*\s*\(([\d,]+)/.exec(seg);
-    const priceMatch = /(?:from|starting at)\s*\$\s*([\d,.]+)/i.exec(seg);
+    // Rating and review count: handle **5.0**(120), **5.0** (120), ★ 5.0 (1.2k), etc.
+    const ratingMatch = /(?:\*\*|★)?\s*([1-5](?:\.\d)?)\s*(?:\*\*)?\s*\(([\d,.]+[kK]?)\)/.exec(seg);
+    const cardRating = ratingMatch ? toFloat(ratingMatch[1])! : undefined;
+    const cardReviewCount = ratingMatch ? parseReviewCount(ratingMatch[2])! : undefined;
+
+    // Price: handle From $50, Starting at $50, Starts at $50, From **$50**, **$50**, US$50, €50, £50
+    let cardPrice: number | undefined;
+    let cardCurrency: string | undefined;
+    const priceMatch = /(?:from|starting at|starts at)?\s*(?:\*{0,2})\s*(\$|US\$|€|£|CA\$|AU\$)\s*([\d,.]+)(?:\*{0,2})/i.exec(seg);
+    if (priceMatch) {
+      cardPrice = toFloat(priceMatch[2]) || undefined;
+      const sym = priceMatch[1].toUpperCase();
+      if (sym === "€") cardCurrency = "EUR";
+      else if (sym === "£") cardCurrency = "GBP";
+      else if (sym.includes("CA")) cardCurrency = "CAD";
+      else if (sym.includes("AU")) cardCurrency = "AUD";
+      else cardCurrency = "USD";
+    }
+
     const sponsored = /^\s*(?:ad|promoted)\s*$/im.test(seg);
 
     let currentOrganic: number | null = null;
@@ -377,10 +504,10 @@ export function parseSearchPage(
       card_seller_name: sellerName || undefined,
       card_seller_username: username,
       card_seller_level: level || undefined,
-      card_rating: ratingMatch ? toFloat(ratingMatch[1])! : undefined,
-      card_review_count: ratingMatch ? toInt(ratingMatch[2])! : undefined,
-      card_price: priceMatch ? toFloat(priceMatch[1])! : undefined,
-      currency: priceMatch ? "USD" : undefined,
+      card_rating: cardRating,
+      card_review_count: cardReviewCount,
+      card_price: cardPrice,
+      currency: cardCurrency,
       thumbnail_url: thumbnail || undefined,
       badges,
     });
@@ -427,11 +554,12 @@ export function parsePackagesFromMarkdown(markdown: string): { packages: RawPack
         const nameMatch = /(Basic|Standard|Premium)/i.exec(rawHeader);
         const name = nameMatch
           ? nameMatch[1][0].toUpperCase() + nameMatch[1].slice(1).toLowerCase()
-          : rawHeader.replace(/\$[\d,.]+/g, "").trim();
+          : rawHeader.replace(/[\$€£][\d,.]+/g, "").trim();
+        const priceMatch = /(?:\$|US\$|€|£)\s*([\d,.]+)/i.exec(rawHeader);
         const pkg: RawPackage = {
           name: name || `Package ${col}`,
-          price: toFloat(rawHeader),
-          currency: rawHeader.includes("$") ? "USD" : null,
+          price: priceMatch ? toFloat(priceMatch[1]) : toFloat(rawHeader),
+          currency: rawHeader.includes("€") ? "EUR" : rawHeader.includes("£") ? "GBP" : rawHeader.includes("$") ? "USD" : null,
           description: null,
           delivery_time: null,
           revisions: null,
@@ -463,18 +591,17 @@ export function parsePackagesFromMarkdown(markdown: string): { packages: RawPack
   }
 
   if (!packages.length) {
-    // Fiverr often renders only the selected package above the page body.
-    const sel = /^###\s+\*\*(Basic|Standard|Premium)\*\*\s*([\s\S]*?)(?=^###\s+|^#\s+I will|\nContinue\s*$)/im.exec(
-      markdown
-    );
-    if (sel) {
-      const name = sel[1][0].toUpperCase() + sel[1].slice(1).toLowerCase();
-      const block = sel[2];
-      const priceMatch = /\$\s*([\d,.]+)/.exec(block);
-      const deliveryMatch = /\*\*([^*]*delivery)\*\*/i.exec(block);
-      const revisionMatch = /\*\*([^*]*revision[^*]*)\*\*/i.exec(block);
+    // Fiverr often renders tier blocks (### **Basic** or ### Basic or ## Basic)
+    const tierPattern = /^#{2,3}\s+(?:\*\*)?(Basic|Standard|Premium)(?:\*\*)?\s*([\s\S]*?)(?=^#{2,3}\s+(?:\*\*)?(?:Basic|Standard|Premium)\b|^#{1,2}\s+[A-Za-z]|\nContinue\s*$|$)/gim;
+    let tm: RegExpExecArray | null;
+    while ((tm = tierPattern.exec(markdown)) !== null) {
+      const name = tm[1][0].toUpperCase() + tm[1].slice(1).toLowerCase();
+      const block = tm[2];
+      const priceMatch = /(?:\$|US\$|€|£)\s*([\d,.]+)/i.exec(block);
+      const deliveryMatch = /(?:\*\*|\b)(\d+\s+day[s]?\s+delivery)\b/i.exec(block) || /\*\*([^*]*delivery)\*\*/i.exec(block);
+      const revisionMatch = /(?:\*\*|\b)(unlimited\s+revisions?|\d+\s+revisions?)\b/i.exec(block) || /\*\*([^*]*revision[^*]*)\*\*/i.exec(block);
       const features = unique(
-        Array.from(block.matchAll(/^\*\s+(.+)$/gm)).map((x) => cleanInline(x[1]))
+        Array.from(block.matchAll(/^\s*[-*+]\s+(.+)$/gm)).map((x) => cleanInline(x[1]))
       );
       const plainLines = block
         .split("\n")
@@ -486,12 +613,12 @@ export function parsePackagesFromMarkdown(markdown: string): { packages: RawPack
             !/service fees/i.test(l) &&
             !/delivery/i.test(l) &&
             !/revision/i.test(l) &&
-            !/^\*/.test(l.trim())
+            !/^[-*+]/.test(l.trim())
         );
       packages.push({
         name,
         price: priceMatch ? toFloat(priceMatch[1]) : null,
-        currency: priceMatch ? "USD" : null,
+        currency: priceMatch ? (priceMatch[0].includes("€") ? "EUR" : priceMatch[0].includes("£") ? "GBP" : "USD") : null,
         description: plainLines[0] || null,
         delivery_time: deliveryMatch ? cleanInline(deliveryMatch[1]) : null,
         revisions: revisionMatch ? cleanInline(revisionMatch[1]) : null,
@@ -645,13 +772,21 @@ function parseCategoryPath(markdown: string): string[] {
 
 function readerTitle(markdown: string, url: string): string {
   const heading = /^#\s+(.+?)\s*$/m.exec(markdown);
-  if (heading) return cleanInline(heading[1]);
+  if (heading) {
+    const candidate = cleanInline(heading[1]);
+    if (!isCaptchaOrChallengeField(candidate)) {
+      return candidate;
+    }
+  }
   const meta = /^Title:\s*(.+?)\s*$/m.exec(markdown);
   if (meta) {
     let v = meta[1].trim();
     v = v.replace(/^[^:]{1,80}:\s+(?=I will\b)/i, "");
     v = v.replace(/\s+for\s+\$[\d,.]+\s+on\s+fiverr\.com\s*$/i, "");
-    return v.trim();
+    v = cleanInline(v);
+    if (!isCaptchaOrChallengeField(v)) {
+      return v.trim();
+    }
   }
   const slug = new URL(url, FIVERR_BASE).pathname.replace(/\/$/, "").split("/").pop() || "";
   return slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -661,7 +796,7 @@ function readerTitle(markdown: string, url: string): string {
 // Gig detail page -> GigResult
 // ---------------------------------------------------------------------------
 
-function deliveryDays(text: string | null): number | undefined {
+function deliveryDays(text: string | null | undefined): number | undefined {
   if (!text) return undefined;
   const m = text.match(/(\d+)/);
   return m ? parseInt(m[1], 10) : undefined;
@@ -686,36 +821,93 @@ export function parseGigMarkdown(url: string, markdown: string): GigResult {
 
   let title = readerTitle(markdown, url);
   title = title.replace(/\s+by\s+[^|]+\|\s*Fiverr\s*$/i, "").trim();
+  if (isCaptchaOrChallengeField(title)) {
+    const slug = new URL(url, FIVERR_BASE).pathname.replace(/\/$/, "").split("/").pop() || "";
+    title = slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  }
 
   let rating: number | undefined;
   let reviewCount: number | undefined;
-  const ratingMatch = /\b([1-5](?:\.\d)?)\s*\(([\d,]+)(?:\s*reviews?)?\)/i.exec(visible.slice(0, 9000));
+  const ratingMatch = /(?:\*\*|★)?\s*([1-5](?:\.\d)?)\s*(?:\*\*)?\s*\(([\d,.]+[kK]?)(?:\s*reviews?)?\)/i.exec(
+    visible.slice(0, 9000)
+  );
   if (ratingMatch) {
     rating = toFloat(ratingMatch[1]) || undefined;
-    reviewCount = toInt(ratingMatch[2]) || undefined;
+    reviewCount = parseReviewCount(ratingMatch[2]) || undefined;
   }
 
   const { packages, packagesText } = parsePackagesFromMarkdown(markdown);
   const packagePrices = packages.map((p) => p.price).filter((p): p is number => p !== null);
   let startingPrice: number | null = packagePrices.length ? Math.min(...packagePrices) : null;
-  let currency: string | undefined = packagePrices.length ? "USD" : undefined;
+  let currency: string | undefined = packagePrices.length ? packages[0]?.currency || "USD" : undefined;
   if (startingPrice === null) {
-    const pm = /(?:from|starting at)\s*\$\s*([\d,.]+)/i.exec(visible.slice(0, 15000));
-    startingPrice = pm ? toFloat(pm[1]) : null;
-    if (startingPrice !== null) currency = "USD";
+    const pm = /(?:from|starting at|starts at)?\s*(?:\*{0,2})\s*(\$|US\$|€|£|CA\$|AU\$)\s*([\d,.]+)(?:\*{0,2})/i.exec(
+      visible.slice(0, 15000)
+    );
+    startingPrice = pm ? toFloat(pm[2]) : null;
+    if (startingPrice !== null) {
+      const sym = pm![1].toUpperCase();
+      if (sym === "€") currency = "EUR";
+      else if (sym === "£") currency = "GBP";
+      else if (sym.includes("CA")) currency = "CAD";
+      else if (sym.includes("AU")) currency = "AUD";
+      else currency = "USD";
+    }
   }
 
-  const sellerName = regexGroup(/Get to know\s+([^\n\r]+)/, visible) || undefined;
-  const sellerLevel =
-    regexGroup(/\b(Level\s*[12]|Top Rated|Vetted Pro|New Seller)\b/, visible.slice(0, 12000)) || undefined;
-  const sellerCountry = regexGroup(/(?:^|\n)From\s*(?:\n\s*)?([^\n\r]+)/, visible) || undefined;
-  const memberSince = regexGroup(/Member since\s*(?:\n\s*)?([^\n\r]+)/, visible) || undefined;
-  const responseTime = regexGroup(/Avg\.? response time\s*:?\s*(?:\n\s*)?([^\n\r]+)/, visible) || undefined;
-  const lastDelivery = regexGroup(/Last delivery\s*(?:\n\s*)?([^\n\r]+)/, visible) || undefined;
+  let sellerName: string | null | undefined = regexGroup(/Get to know\s+([^\n\r]+)/, visible);
+  if (!sellerName) {
+    const aboutSellerMd = markdownHeadingSection(markdown, /^#{1,3}\s+About\s+(?:the\s+)?seller\b/i);
+    if (aboutSellerMd) {
+      const linkM = /\[([^\]\n]{2,80})\]\(https?:\/\/(?:www\.)?fiverr\.com\/[^)]+\)/i.exec(aboutSellerMd);
+      if (linkM) {
+        sellerName = cleanInline(linkM[1]);
+      } else {
+        const headM = /^#{3,4}\s+([^\n\r]{2,80})/m.exec(aboutSellerMd);
+        if (headM) sellerName = cleanInline(headM[1]);
+      }
+    }
+  }
+  if (!sellerName && username) {
+    sellerName = username.replace(/[_-]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+  if (isCaptchaOrChallengeField(sellerName)) {
+    sellerName = undefined;
+  }
 
-  const about =
+  const sellerLevel =
+    regexGroup(/\b(Level\s*[12](?:\s+Seller)?|Top Rated(?:\s+Seller)?|Vetted Pro|Pro Verified|Rising Talent|New Seller)\b/i, visible.slice(0, 12000)) || undefined;
+  const sellerBlock = section(visible, ["Get to know", "About the seller"], ["About this gig", "Gig Summary", "Compare packages", "Reviews"]);
+  let sellerCountry = (sellerBlock ? regexGroup(/(?:^|\n)(?:From|Country|Location)\s*:?\s*(?:\n\s*)?([^\n\r$€£0-9]+)/i, sellerBlock) : null)?.trim();
+  if (!sellerCountry) {
+    sellerCountry = regexGroup(/(?:^|\n)(?:From|Country|Location)\s*:?\s*(?![\$€£\d])([^\n\r$€£0-9]+)/i, visible)?.trim();
+  }
+  if (sellerCountry && (/^[\$\d\s€£¥]/i.test(sellerCountry) || sellerCountry.length > 50 || /select|package|order|continue|delivery/i.test(sellerCountry))) {
+    sellerCountry = undefined;
+  }
+  const memberSince = regexGroup(/(?:Member since|Joined|On Fiverr since)\s*:?\s*(?:\n\s*)?([^\n\r]+)/i, visible) || undefined;
+  const responseTime = regexGroup(/(?:Avg\.?|Average)?\s*response time\s*:?\s*(?:\n\s*)?([^\n\r]+)/i, visible) || undefined;
+  const lastDelivery = regexGroup(/(?:Last deliver(?:y|ed)|Recent delivery)\s*:?\s*(?:\n\s*)?([^\n\r]+)/i, visible) || undefined;
+
+  let ordersInQueue: number | undefined;
+  const queueMatch = /(?:(\d+)\s+orders?\s+in\s+queue|orders?\s+in\s+queue\s*:?\s*(\d+))/i.exec(
+    visible.slice(0, 10000)
+  );
+  if (queueMatch) {
+    const rawQ = parseInt(queueMatch[1] || queueMatch[2], 10);
+    if (!isNaN(rawQ) && rawQ >= 0) ordersInQueue = rawQ;
+  }
+
+  let about: string | undefined =
     section(visible, ["About this gig", "Gig Summary"], ["Get to know", "Compare packages", "About the seller"]) ||
     undefined;
+  if (!about) {
+    const aboutMd = markdownHeadingSection(markdown, /^#{1,3}\s+About\s+(?:this\s+)?gig\b/i);
+    if (aboutMd) about = markdownToText(aboutMd);
+  }
+  if (isCaptchaOrChallengeField(about)) {
+    about = undefined;
+  }
   const { faqs, faqText } = parseFaqsFromMarkdown(markdown);
   const { summary: reviewSummary, reviews, reviewsText } = parseReviewsFromMarkdown(markdown);
 
@@ -752,6 +944,7 @@ export function parseGigMarkdown(url: string, markdown: string): GigResult {
     member_since: memberSince,
     average_response_time: responseTime,
     last_delivery: lastDelivery,
+    orders_in_queue: ordersInQueue,
     rating,
     review_count: reviewCount,
     starting_price_usd: startingPrice ?? undefined,
@@ -828,6 +1021,9 @@ export class FiverrReaderFetcher {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const text = await res.text();
         if (text.trim().length < 200) throw new Error("Reader returned an empty or unusable response.");
+        if (isBotOrCaptchaBlock(text)) {
+          throw new Error("Fiverr CAPTCHA or bot challenge page detected");
+        }
         if (this.readerCache) {
           try {
             this.readerCache.set(url, text);
@@ -838,7 +1034,7 @@ export class FiverrReaderFetcher {
         return text;
       } catch (err: any) {
         lastError = err;
-        const retryable = /retryable status|http (429|50[0-9])|network|fetch|timeout|abort|tls|eof|reset/i.test(
+        const retryable = /retryable status|http (429|50[0-9])|network|fetch|timeout|abort|tls|eof|reset|captcha|challenge|blocked/i.test(
           String(err?.message || err)
         );
         if (attempt >= attempts - 1 || !retryable) break;
@@ -990,12 +1186,34 @@ export class FiverrReaderFetcher {
 
         // Merge search-card metadata as fallback for missing detail fields.
         gig.title = gig.title || rec.card_title || "";
+        if (isCaptchaOrChallengeField(gig.title)) {
+          const slug = new URL(rec.url, FIVERR_BASE).pathname.replace(/\/$/, "").split("/").pop() || "";
+          gig.title = slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+        }
         gig.seller_name = gig.seller_name || rec.card_seller_name;
+        if (isCaptchaOrChallengeField(gig.seller_name)) {
+          gig.seller_name = undefined;
+        }
         gig.seller_username = gig.seller_username || rec.card_seller_username;
         gig.seller_level = gig.seller_level || rec.card_seller_level;
         gig.rating = gig.rating ?? rec.card_rating;
         gig.review_count = gig.review_count ?? rec.card_review_count;
         gig.starting_price_usd = gig.starting_price_usd ?? rec.card_price;
+
+        // If packages are empty but starting price is known, synthesize a basic package
+        if ((!gig.packages || gig.packages.length === 0) && gig.starting_price_usd) {
+          gig.packages = [
+            {
+              name: "Basic",
+              price_usd: gig.starting_price_usd,
+              description: gig.about_text ? gig.about_text.slice(0, 150) + "..." : "Standard service package",
+              delivery_days: deliveryDays(gig.last_delivery) ?? 3,
+              revisions: "1",
+              deliverables: [],
+              features: {},
+            },
+          ];
+        }
         const search: GigSearchRecord = {
           niche: q,
           global_position: rec.global_position,

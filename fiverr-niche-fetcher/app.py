@@ -305,17 +305,12 @@ async def validate_ai_key() -> dict[str, Any]:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
-@app.post("/api/jobs/{job_id}/ai-runs", status_code=202)
+@app.post("/api/jobs/{job_id}/ai-runs", status_code=503)
 async def start_ai_run(job_id: str, request: AIRunRequest) -> dict[str, Any]:
-    try:
-        return ai_manager.start_run(
-            job_id,
-            mode=request.mode,
-            max_gigs=request.max_gigs,
-            own_gig_url=request.own_gig_url,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    raise HTTPException(
+        status_code=503,
+        detail="Rolling out this feature: The AI Semantic Audit is currently deactivated.",
+    )
 
 
 @app.get("/api/jobs/{job_id}/ai-runs")
@@ -354,28 +349,14 @@ async def generation_config() -> dict[str, Any]:
     return generation_manager.public_config()
 
 
-@app.post("/api/jobs/{job_id}/generation-runs", status_code=202)
+@app.post("/api/jobs/{job_id}/generation-runs", status_code=503)
 async def start_generation_run(
     job_id: str, request: GenerationRunRequest
 ) -> dict[str, Any]:
-    preferences = {
-        "target_buyer": request.target_buyer.strip(),
-        "positioning_goal": request.positioning_goal.strip(),
-        "tone": request.tone.strip(),
-        "output_language": request.output_language.strip(),
-        "pricing_preference": request.pricing_preference,
-        "draft_model": request.draft_model,
-        "refinement_model": request.refinement_model,
-    }
-    try:
-        return generation_manager.start_run(
-            job_id,
-            mode=request.mode,
-            target_gig_url=request.target_gig_url,
-            preferences=preferences,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    raise HTTPException(
+        status_code=503,
+        detail="Rolling out this feature: The Gig Builder is currently deactivated.",
+    )
 
 
 @app.get("/api/jobs/{job_id}/generation-runs")
@@ -487,8 +468,8 @@ INDEX_HTML = r"""<!doctype html>
       <div class="d4-group">Workspaces</div>
       <button type="button" class="d4-item on" data-workspace="crawl">◉ Crawl</button>
       <button type="button" class="d4-item" data-workspace="intelligence" disabled>◌ Intelligence</button>
-      <button type="button" class="d4-item" data-workspace="ai" disabled>◌ Audit</button>
-      <button type="button" class="d4-item" data-workspace="builder" disabled>◌ Builder</button>
+      <button type="button" class="d4-item" data-workspace="ai" disabled>◌ Audit <span class="nav-rollout-badge">Rolling Out</span></button>
+      <button type="button" class="d4-item" data-workspace="builder" disabled>◌ Builder <span class="nav-rollout-badge">Rolling Out</span></button>
       <button type="button" class="d4-item" data-workspace="raw" disabled>◌ Source</button>
     </div>
     <div class="d4-content">
@@ -540,14 +521,25 @@ INDEX_HTML = r"""<!doctype html>
       </section>
 
       <section id="aiPanel" class="ai-panel workspace-ai">
-        <div class="ai-head"><div><h2>Semantic audit</h2><p>Structured, evidence-first, cached</p></div><span id="aiKeyState" class="ai-state">Checking configuration…</span></div>
-        <div class="ai-controls">
-          <div><label for="aiMode">Mode</label><select id="aiMode"><option value="dry_run" selected>Dry run — $0</option><option value="test">Tiny live test</option><option value="standard">Standard audit</option><option value="deep">Deep audit</option></select></div>
-          <div><label for="aiMaxGigs">Max gigs</label><select id="aiMaxGigs"><option>1</option><option>5</option><option selected>10</option><option>15</option><option>25</option></select></div>
-          <div><label for="ownGigUrl">Your gig URL — optional</label><input id="ownGigUrl" placeholder="https://www.fiverr.com/user/your-gig"></div>
-          <button id="runAi" type="button">Run audit</button>
+        <div class="rollout-banner">
+          <div class="rollout-icon">🚀</div>
+          <div class="rollout-body">
+            <div class="rollout-tag">Rolling Out This Feature</div>
+            <h3 class="rollout-title">AI Semantic Audit is Currently Deactivated</h3>
+            <p class="rollout-desc">We are actively rolling out upgraded competitor clustering, semantic gap intelligence, and live model integrations. This section is temporarily deactivated while rollout is underway.</p>
+            <div class="rollout-status-chip">
+              <span class="rollout-dot"></span> <span>Status: Rolling out this feature</span>
+            </div>
+          </div>
         </div>
-        <div class="security-note">Start with dry run. Live modes need a rotated <code>OPENROUTER_API_KEY</code>. The key is never stored or returned.</div>
+        <div class="ai-head"><div><h2>Semantic audit</h2><p>Structured, evidence-first, cached</p></div><span id="aiKeyState" class="ai-state rollout-pill">Rolling Out</span></div>
+        <div class="ai-controls deactivated-controls">
+          <div><label for="aiMode">Mode</label><select id="aiMode" disabled><option value="dry_run" selected>Dry run (Deactivated)</option></select></div>
+          <div><label for="aiMaxGigs">Max gigs</label><select id="aiMaxGigs" disabled><option selected>10</option></select></div>
+          <div><label for="ownGigUrl">Your gig URL — optional</label><input id="ownGigUrl" placeholder="https://www.fiverr.com/user/your-gig" disabled></div>
+          <button id="runAi" type="button" disabled class="btn-rollout" title="Feature deactivated: rolling out">Rolling out this feature</button>
+        </div>
+        <div class="security-note">This feature is currently deactivated while being rolled out.</div>
         <div id="aiProgress" class="ai-progress"><div class="progress-track"><div id="aiProgressBar" class="progress-bar"></div></div><p id="aiProgressText" class="job-message"></p></div>
         <div id="aiResults" class="ai-results">
           <div id="aiTabs" class="tabs"><button type="button" data-ai-tab="ai_overview" class="active">Overview</button><button type="button" data-ai-tab="intents">Intent</button><button type="button" data-ai-tab="scores">Scores</button><button type="button" data-ai-tab="similarity">Similarity</button><button type="button" data-ai-tab="synthesis">Synthesis</button><button type="button" data-ai-tab="evidence">Evidence</button><button type="button" data-ai-tab="usage">Usage</button></div>
@@ -556,19 +548,30 @@ INDEX_HTML = r"""<!doctype html>
       </section>
 
       <section id="builderPanel" class="builder-panel workspace-builder">
-        <div class="builder-head"><div><h2>Gig builder</h2><p>Evidence-led draft · human approval required</p></div><div class="approval"><span id="builderStatus">Dry run available</span><button id="approveDraft" class="secondary" type="button" style="display:none">Approve draft</button></div></div>
-        <div class="builder-controls">
-          <div><label for="builderDraftModel">Draft Model</label><select id="builderDraftModel"><option value="">Default (from .env)</option></select></div>
-          <div><label for="builderRefineModel">Refinement Model</label><select id="builderRefineModel"><option value="">Default (from .env)</option></select></div>
-          <div><label for="builderMode">Mode</label><select id="builderMode"><option value="dry_run" selected>Dry run — $0</option><option value="test">Tiny live draft</option><option value="standard">Standard draft</option><option value="deep">Deep refine</option></select></div>
-          <div><label for="builderTargetUrl">Existing gig URL — optional</label><input id="builderTargetUrl" placeholder="https://www.fiverr.com/user/gig"></div>
-          <div><label for="builderBuyer">Target buyer</label><input id="builderBuyer" placeholder="e.g. ecommerce marketing teams"></div>
-          <div><label for="builderPositioning">Positioning goal</label><input id="builderPositioning" placeholder="e.g. premium GA4 + dashboard specialist"></div>
-          <div><label for="builderTone">Tone</label><select id="builderTone"><option>professional</option><option>consultative</option><option>technical</option><option>friendly</option><option>premium</option></select></div>
-          <div><label for="builderPricing">Pricing</label><select id="builderPricing"><option value="market_aligned">Market aligned</option><option value="budget">Budget entry</option><option value="premium">Premium</option></select></div>
+        <div class="rollout-banner">
+          <div class="rollout-icon">✍️</div>
+          <div class="rollout-body">
+            <div class="rollout-tag">Rolling Out This Feature</div>
+            <h3 class="rollout-title">Gig Builder is Currently Deactivated</h3>
+            <p class="rollout-desc">We are actively rolling out enhanced copy generation engines, automated 3-tier package optimizers, and deterministic compliance verification. This section is temporarily deactivated while rollout is underway.</p>
+            <div class="rollout-status-chip">
+              <span class="rollout-dot"></span> <span>Status: Rolling out this feature</span>
+            </div>
+          </div>
         </div>
-        <div class="builder-actions"><button id="runBuilder" type="button">Build draft</button><a id="downloadDraft" class="button secondary" href="#" style="display:none">Download Markdown</a></div>
-        <div class="security-note">Generated assets remain drafts and are never posted automatically.</div>
+        <div class="builder-head"><div><h2>Gig builder</h2><p>Evidence-led draft · human approval required</p></div><div class="approval"><span id="builderStatus" class="rollout-pill">Rolling Out</span><button id="approveDraft" class="secondary" type="button" style="display:none">Approve draft</button></div></div>
+        <div class="builder-controls deactivated-controls">
+          <div><label for="builderDraftModel">Draft Model</label><select id="builderDraftModel" disabled><option value="">Default (Deactivated)</option></select></div>
+          <div><label for="builderRefineModel">Refinement Model</label><select id="builderRefineModel" disabled><option value="">Default (Deactivated)</option></select></div>
+          <div><label for="builderMode">Mode</label><select id="builderMode" disabled><option value="dry_run" selected>Dry run (Deactivated)</option></select></div>
+          <div><label for="builderTargetUrl">Existing gig URL — optional</label><input id="builderTargetUrl" placeholder="https://www.fiverr.com/user/gig" disabled></div>
+          <div><label for="builderBuyer">Target buyer</label><input id="builderBuyer" placeholder="e.g. ecommerce marketing teams" disabled></div>
+          <div><label for="builderPositioning">Positioning goal</label><input id="builderPositioning" placeholder="e.g. premium GA4 + dashboard specialist" disabled></div>
+          <div><label for="builderTone">Tone</label><select id="builderTone" disabled><option>professional (Deactivated)</option></select></div>
+          <div><label for="builderPricing">Pricing</label><select id="builderPricing" disabled><option value="market_aligned">Market aligned (Deactivated)</option></select></div>
+        </div>
+        <div class="builder-actions"><button id="runBuilder" type="button" disabled class="btn-rollout" title="Feature deactivated: rolling out">Rolling out this feature</button><a id="downloadDraft" class="button secondary" href="#" style="display:none">Download Markdown</a></div>
+        <div class="security-note">This feature is currently deactivated while being rolled out.</div>
         <div id="builderProgress" class="ai-progress"><div class="progress-track"><div id="builderProgressBar" class="progress-bar"></div></div><p id="builderProgressText" class="job-message"></p></div>
         <div id="builderResults" class="ai-results"><div id="builderTabs" class="tabs"><button type="button" data-builder-tab="draft" class="active">Final gig</button><button type="button" data-builder-tab="packages">Packages</button><button type="button" data-builder-tab="faq">FAQ</button><button type="button" data-builder-tab="visuals">Visuals</button><button type="button" data-builder-tab="compliance">Compliance</button><button type="button" data-builder-tab="evidence">Evidence</button><button type="button" data-builder-tab="comparison">Before/After</button><button type="button" data-builder-tab="builder_usage">Usage</button></div><div id="builderContent" class="analysis-content"></div></div>
       </section>
@@ -671,8 +674,8 @@ function renderAiUsage(root){const u=aiResult.usage||{};const g=el('div','score-
 
 function renderAiTab(tab){activeAiTab=tab;document.querySelectorAll('#aiTabs button').forEach(b=>b.classList.toggle('active',b.dataset.aiTab===tab));const root=$('aiContent');root.replaceChildren();if(!aiResult){root.appendChild(el('div','empty','No Phase 3 result yet'));return}const map={ai_overview:renderAiOverview,intents:renderAiIntents,scores:renderAiScores,similarity:renderAiSimilarity,synthesis:renderAiSynthesis,evidence:renderAiEvidence,usage:renderAiUsage};(map[tab]||renderAiOverview)(root)}
 document.querySelectorAll('#aiTabs button').forEach(b=>b.onclick=()=>renderAiTab(b.dataset.aiTab));
-$('runAi').onclick=async()=>{if(!currentJobId){$('aiProgress').classList.add('show');$('aiProgressText').textContent='Complete or select a crawl first.';return}const mode=$('aiMode').value;if(mode!=='dry_run'&&(!aiConfig||!aiConfig.configured)){$('aiProgress').classList.add('show');$('aiProgressText').textContent='Rotate the exposed key and configure a new OPENROUTER_API_KEY first.';return}$('runAi').disabled=true;$('aiProgress').classList.add('show');$('aiProgressText').textContent='Starting '+mode+'…';$('aiResults').classList.remove('show');aiResult=null;try{const run=await api('/api/jobs/'+currentJobId+'/ai-runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,max_gigs:Number($('aiMaxGigs').value),own_gig_url:$('ownGigUrl').value||null})});currentAiRunId=run.id;renderAiRun(run);clearInterval(aiPollTimer);aiPollTimer=setInterval(pollAiRun,1200);await pollAiRun()}catch(e){$('runAi').disabled=false;$('aiProgressText').textContent=e.message;$('aiProgressText').classList.add('error')}};
-async function loadBuilderConfig(){try{builderConfig=await api('/api/generation/config');$('builderPanel').classList.add('show');$('builderStatus').textContent=builderConfig.configured?'OpenRouter configured · draft mode':'Key not configured · dry run only';await loadLatestBuilderRun()}catch{$('builderPanel').classList.add('show');$('builderStatus').textContent='Builder configuration error'}}
+$('runAi').onclick=()=>{alert('Rolling out this feature: The AI Semantic Audit is currently deactivated.')};
+async function loadBuilderConfig(){$('builderPanel').classList.add('show');$('builderStatus').textContent='Feature deactivated · Rolling out';}
 async function loadLatestBuilderRun(){if(!currentJobId)return;try{const data=await api('/api/jobs/'+currentJobId+'/generation-runs?limit=1');if(!data.runs.length)return;const run=data.runs[0];currentBuilderRunId=run.id;renderBuilderRun(run);if(run.status==='completed'){builderResult=await api(run.result_url);$('builderResults').classList.add('show');$('downloadDraft').href=run.markdown_url;$('downloadDraft').style.display='inline-flex';$('approveDraft').style.display=builderResult.dry_run?'none':'inline-flex';renderBuilderTab(activeBuilderTab)}else if(['queued','running'].includes(run.status)&&!builderPollTimer)builderPollTimer=setInterval(pollBuilderRun,1200);else if(['failed','interrupted'].includes(run.status)){$('builderProgressText').textContent=run.error||'Generation failed';$('builderProgressText').classList.add('error')}}catch{}}
 function renderBuilderRun(run){$('builderProgress').classList.add('show');const p=Math.max(0,Math.min(100,Number(run.progress_percent||0)));$('builderProgressBar').style.width=p+'%';$('builderProgressText').textContent=(run.stage||run.status)+' · '+p.toFixed(1)+'% · tokens '+(run.total_tokens||0)+' · cost $'+Number(run.actual_cost_usd||0).toFixed(5);$('builderStatus').textContent='Status: '+run.status+' · approval: '+(run.approval_status||'draft');$('runBuilder').disabled=['queued','running'].includes(run.status)}
 async function pollBuilderRun(){if(!currentBuilderRunId)return;try{const run=await api('/api/generation-runs/'+currentBuilderRunId);renderBuilderRun(run);if(['completed','failed','interrupted'].includes(run.status)){clearInterval(builderPollTimer);builderPollTimer=null;$('runBuilder').disabled=false;if(run.status==='completed'){builderResult=await api(run.result_url);$('builderResults').classList.add('show');$('downloadDraft').href=run.markdown_url;$('downloadDraft').style.display='inline-flex';$('approveDraft').style.display=builderResult.dry_run?'none':'inline-flex';renderBuilderTab(activeBuilderTab)}else{$('builderProgressText').textContent=run.error||'Generation failed';$('builderProgressText').classList.add('error')}}}catch(e){clearInterval(builderPollTimer);builderPollTimer=null;$('runBuilder').disabled=false;$('builderProgressText').textContent=e.message}}
@@ -707,7 +710,7 @@ async function loadOpenRouterModels() {
 }
 loadOpenRouterModels();
 
-$('runBuilder').onclick=async()=>{if(!currentJobId){$('builderProgress').classList.add('show');$('builderProgressText').textContent='Complete or select a crawl first.';return}const mode=$('builderMode').value;if(mode!=='dry_run'&&(!builderConfig||!builderConfig.configured)){$('builderProgress').classList.add('show');$('builderProgressText').textContent='Rotate the exposed key and configure a new OPENROUTER_API_KEY first.';return}$('runBuilder').disabled=true;$('builderProgress').classList.add('show');$('builderResults').classList.remove('show');$('downloadDraft').style.display='none';$('approveDraft').style.display='none';builderResult=null;try{const run=await api('/api/jobs/'+currentJobId+'/generation-runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,target_gig_url:$('builderTargetUrl').value||null,target_buyer:$('builderBuyer').value,positioning_goal:$('builderPositioning').value,tone:$('builderTone').value,output_language:'English',pricing_preference:$('builderPricing').value, draft_model: $('builderDraftModel').value || null, refinement_model: $('builderRefineModel').value || null,})});currentBuilderRunId=run.id;renderBuilderRun(run);clearInterval(builderPollTimer);builderPollTimer=setInterval(pollBuilderRun,1200);await pollBuilderRun()}catch(e){$('runBuilder').disabled=false;$('builderProgressText').textContent=e.message;$('builderProgressText').classList.add('error')}};
+$('runBuilder').onclick=()=>{alert('Rolling out this feature: The Gig Builder is currently deactivated.')};
 $('approveDraft').onclick=async()=>{if(!currentBuilderRunId)return;try{const run=await api('/api/generation-runs/'+currentBuilderRunId+'/approval',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:'approved'})});$('builderStatus').textContent='Status: '+run.status+' · approval: '+run.approval_status;$('approveDraft').style.display='none'}catch(e){$('builderProgressText').textContent=e.message}};
 function renderJob(job){$('jobPanel').classList.add('show');$('jobTitle').textContent=job.niche+' crawl';$('jobId').textContent=job.id;$('stage').textContent=job.stage||job.status;const p=Math.max(0,Math.min(100,Number(job.progress_percent||0)));$('progressBar').style.width=p+'%';$('mProgress').textContent=p.toFixed(1)+'%';$('mPages').textContent=job.pages_scanned||0;$('mDiscovered').textContent=job.discovered_count||0;$('mProcessed').textContent=job.processed_count||0;$('mSuccess').textContent=job.success_count||0;$('mFailed').textContent=job.failed_count||0;$('cancel').style.display=['queued','running','cancelling'].includes(job.status)?'inline-flex':'none';const available=job.available_results?' · Fiverr showed '+job.available_results+' total results':'';$('jobMessage').textContent=(job.discovery_source||'Waiting for discovery')+available;if(job.error){$('jobMessage').textContent=job.error;$('jobMessage').classList.add('error')}else $('jobMessage').classList.remove('error');$('warnings').replaceChildren();for(const w of(job.warnings||[]))$('warnings').appendChild(el('div','warning',w))}
 async function pollJob(){if(!currentJobId)return;try{const job=await api('/api/jobs/'+currentJobId);renderJob(job);if(['completed','cancelled','failed','interrupted'].includes(job.status)){clearInterval(pollTimer);pollTimer=null;$('submit').disabled=false;$('submit').textContent='Start background job';if(job.status==='completed'||job.status==='cancelled'){showSummary(job);await loadAnalysis();await loadAiConfig();await loadBuilderConfig();await loadResults(0);switchWorkspace('intelligence')}localStorage.removeItem('fiverr-current-job')}}catch(e){clearInterval(pollTimer);pollTimer=null;localStorage.removeItem('fiverr-current-job');$('submit').disabled=false;$('submit').textContent='Start background job';$('jobMessage').textContent=e.message;$('jobMessage').classList.add('error')}}

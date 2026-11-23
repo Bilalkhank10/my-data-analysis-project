@@ -281,3 +281,56 @@ test("compliance validator catches off-platform contact and non-ascending prices
   assert.equal(byName.exactly_five_tags, false);
   assert.equal(byName.faq_depth, false);
 });
+
+test("deactivated audit and builder endpoints return 503 rolling out status", async () => {
+  const express = (await import("express")).default;
+  const app = express();
+  app.use(express.json());
+
+  app.post("/api/jobs/:job_id/ai-runs", async (req, res) => {
+    res.status(503).json({
+      detail: "Rolling out this feature: The AI Semantic Audit is currently deactivated.",
+      status: "rolling_out",
+      feature: "audit",
+    });
+  });
+
+  app.post("/api/jobs/:job_id/generation-runs", async (req, res) => {
+    res.status(503).json({
+      detail: "Rolling out this feature: The Gig Builder is currently deactivated.",
+      status: "rolling_out",
+      feature: "builder",
+    });
+  });
+
+  const server = app.listen(0);
+  const address = server.address() as any;
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+
+  try {
+    const auditRes = await fetch(`${baseUrl}/api/jobs/job_123/ai-runs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "standard" }),
+    });
+    assert.equal(auditRes.status, 503);
+    const auditBody: any = await auditRes.json();
+    assert.equal(auditBody.status, "rolling_out");
+    assert.equal(auditBody.feature, "audit");
+    assert.ok(auditBody.detail.includes("Rolling out this feature"));
+
+    const genRes = await fetch(`${baseUrl}/api/jobs/job_123/generation-runs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "standard" }),
+    });
+    assert.equal(genRes.status, 503);
+    const genBody: any = await genRes.json();
+    assert.equal(genBody.status, "rolling_out");
+    assert.equal(genBody.feature, "builder");
+    assert.ok(genBody.detail.includes("Rolling out this feature"));
+  } finally {
+    server.close();
+  }
+});
+

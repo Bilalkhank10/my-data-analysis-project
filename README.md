@@ -42,8 +42,8 @@ npm run build && npm start
 |---|---|---|
 | **Studio** (`/`) | `POST /api/simple-workflows` | One-click: crawl → analyze → AI gig draft → Markdown export |
 | **Lab** (`/advanced`) | `POST /api/jobs` / `POST /api/fetch` | Full crawl with progress, 15+ analysis sections, per-section CSV export |
-| **Semantic audit** | `POST /api/jobs/:id/ai-runs` | Real Gemini audit (batched) or labelled deterministic fallback |
-| **Gig builder** | `POST /api/jobs/:id/generation-runs` | Evidence-based gig draft + deterministic compliance checks + approval + `.md` export |
+| **Semantic audit** | `POST /api/jobs/:id/ai-runs` | *[Rolling Out / Deactivated]* Real Gemini audit (batched) or labelled deterministic fallback |
+| **Gig builder** | `POST /api/jobs/:id/generation-runs` | *[Rolling Out / Deactivated]* Evidence-based gig draft + deterministic compliance checks + approval + `.md` export |
 
 ### Live crawling
 

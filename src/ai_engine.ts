@@ -59,18 +59,25 @@ async function callGemini(
 ): Promise<{ text: string | null; usage: ReturnType<typeof usageOf> }> {
   let lastError: any = null;
   for (let attempt = 0; attempt < GEMINI_MAX_ATTEMPTS; attempt++) {
+    let timer: NodeJS.Timeout | undefined;
     try {
       const response = await Promise.race([
         client.models.generateContent({ model: GEMINI_MODEL, contents: prompt, config }),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error(`Gemini request timed out after ${GEMINI_TIMEOUT_MS / 1000}s`)), GEMINI_TIMEOUT_MS)
-        ),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`Gemini request timed out after ${GEMINI_TIMEOUT_MS / 1000}s`)),
+            GEMINI_TIMEOUT_MS
+          );
+          if (typeof timer?.unref === "function") timer.unref();
+        }),
       ]);
       return { text: response?.text ?? null, usage: usageOf(response) };
     } catch (err: any) {
       lastError = err;
       const retryable = /timeout|network|fetch|429|5\d\d|overloaded|quota/i.test(String(err?.message || err));
       if (!retryable) break;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
   throw lastError instanceof Error ? lastError : new Error(String(lastError));
@@ -374,7 +381,7 @@ export class AIEngine {
 
   async runGigGeneration(
     runId: string,
-    customInputs?: { custom_angle?: string; target_price?: string; experience_level?: string; language?: string; tone?: string }
+    customInputs?: { custom_angle?: string; target_buyer?: string; target_gig_url?: string; target_price?: string; experience_level?: string; language?: string; tone?: string }
   ): Promise<void> {
     const run = this.store.getGenerationRun(runId);
     if (!run) return;
@@ -543,7 +550,9 @@ export class AIEngine {
       ...(evidence.length ? evidence.map((e) => `- ${e}`) : ["- (no sample data available; rely on the niche itself)"]),
       "",
       `Target price: ${inputs?.target_price || "align with the median above"}.`,
+      `Target buyer: ${inputs?.target_buyer || "relevant professional clients"}.`,
       `Angle: ${inputs?.custom_angle || "clear value, professional delivery"}.`,
+      ...(inputs?.target_gig_url ? [`Existing/Target Gig URL to differentiate from or improve upon: ${inputs.target_gig_url}`] : []),
       `Seller tone: ${tone}.`,
       `IMPORTANT: Write the ENTIRE gig copy (title, description, packages, FAQs, CTA) in ${language}.`,
       "IMPORTANT: Every sentence must be specifically about the niche. Do not mention unrelated industries, tools or deliverables that the niche does not imply.",
@@ -588,9 +597,14 @@ export class AIEngine {
       "dedicated support",
     ].slice(0, 5);
 
-    const title = topStart
-      ? `I will ${topStart} ${cleanNiche}`.slice(0, 80)
-      : `I will deliver professional ${cleanNiche} services for you`.slice(0, 80);
+    let title: string;
+    if (topStart && !cleanNiche.toLowerCase().includes(topStart.toLowerCase())) {
+      title = `I will ${topStart} ${cleanNiche}`.slice(0, 80);
+    } else if (/^(build|create|design|develop|write|provide|do)\s+/i.test(cleanNiche)) {
+      title = `I will ${cleanNiche}`.slice(0, 80);
+    } else {
+      title = `I will deliver professional ${cleanNiche} services for you`.slice(0, 80);
+    }
 
     const evidenceLine = topPhrases.length
       ? `Buyers in this market commonly search for: ${topPhrases.join(", ")}.`
@@ -666,7 +680,7 @@ export class AIEngine {
       ],
       cta: "Send me a message with your project details and I will confirm scope and timeline right away.",
       thumbnail_script: {
-        main_headline: cleanNiche.charAt(0).toUpperCase() + cleanNiche.slice(0, 40),
+        main_headline: cleanNiche.charAt(0).toUpperCase() + cleanNiche.slice(1, 40),
         sub_headline: "Professional · Clear Scope · Revisions Included",
         bullet_points: ["Fast Delivery", "Custom Work", "Dedicated Support"],
         video_60s_script: `Hook: Struggling to find someone who delivers exactly what you need for ${cleanNiche}?\nProblem: Most generic listings hide extra costs and vague scope.\nSolution: I define the scope with you upfront and deliver a professional result within the agreed timeline.\nCTA: Choose a package below or message me with your project details.`,
@@ -829,6 +843,8 @@ export const aiEngine = {
       engineInstance
         .runGigGeneration(id, {
           custom_angle: params.positioning_goal || params.target_buyer,
+          target_buyer: params.target_buyer,
+          target_gig_url: params.target_gig_url,
           target_price: params.pricing_preference,
           // tone is a WRITING style; experience level defaults (no more
           // feeding a UI "tone/language" value into "Experience level:").

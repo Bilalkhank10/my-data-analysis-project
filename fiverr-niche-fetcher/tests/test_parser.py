@@ -10,6 +10,9 @@ from fiverr_fetcher import (
     parse_search_page,
     reader_url,
     ssl_context,
+    is_bot_or_captcha_block,
+    is_captcha_or_challenge_field,
+    parse_review_count,
 )
 
 
@@ -213,6 +216,125 @@ Message Sabir Muhammad
             )
         )
 
+    def test_captcha_detection_and_sanitization(self):
+        self.assertTrue(is_bot_or_captcha_block("# Attention Required! | Cloudflare\n\nPlease complete the security check."))
+        self.assertTrue(is_bot_or_captcha_block("Just a moment...\n\nEnable JavaScript and cookies to continue."))
+        self.assertTrue(is_bot_or_captcha_block("Press & Hold to confirm you are a human"))
+        self.assertTrue(is_bot_or_captcha_block("Access to this page has been denied. PerimeterX"))
+        self.assertTrue(is_bot_or_captcha_block("Why have I been blocked? Cloudflare Ray ID: 87834279ab"))
+        self.assertFalse(is_bot_or_captcha_block("# I will build a professional Looker Studio dashboard\nFrom USA"))
+
+        self.assertTrue(is_captcha_or_challenge_field("Attention Required! | Cloudflare"))
+        self.assertTrue(is_captcha_or_challenge_field("Please verify you are a human"))
+        self.assertTrue(is_captcha_or_challenge_field("Security Check"))
+        self.assertFalse(is_captcha_or_challenge_field("I will build a WordPress website"))
+        self.assertFalse(is_captcha_or_challenge_field("John Doe"))
+
+    def test_parse_review_count(self):
+        self.assertEqual(parse_review_count("500"), 500)
+        self.assertEqual(parse_review_count("1,250"), 1250)
+        self.assertEqual(parse_review_count("1.2k"), 1200)
+        self.assertEqual(parse_review_count("2.5k"), 2500)
+        self.assertEqual(parse_review_count("10k"), 10000)
+        self.assertEqual(parse_review_count("1k+"), 1000)
+        self.assertIsNone(parse_review_count(None))
+
+    def test_modern_fiverr_search_parsing(self):
+        markdown = """
+        1,420 results
+
+        [![Image 1: custom power bi reports](https://fiverr-res.cloudinary.com/t_gig_cards_web/gigs/pbi.jpg)](http://www.fiverr.com/daniels/pro-power-bi-dashboards?pos=1)
+
+        [Daniel S.](http://www.fiverr.com/daniels?source=gig_cards)
+        Top Rated Seller
+        [Professional Power BI & DAX Reporting](http://www.fiverr.com/daniels/pro-power-bi-dashboards?pos=1)
+        ★ 4.9 (1.5k)
+        From **$75**
+
+        [![Image 2: python web scrapers](https://fiverr-res.cloudinary.com/t_gig_cards_web/gigs/py.jpg)](http://www.fiverr.com/alexcode/python-web-scraping?pos=2)
+
+        [Alex Code](http://www.fiverr.com/alexcode?source=gig_cards)
+        Pro Verified
+        Rising Talent
+        [I will build automated python web scraping bots](http://www.fiverr.com/alexcode/python-web-scraping?pos=2)
+        **5.0** (280)
+        From **€60**
+        """
+        records, total = parse_search_page(markdown, "power bi", 1)
+        self.assertEqual(total, 1420)
+        self.assertEqual(len(records), 2)
+        first, second = records
+
+        self.assertEqual(first.card_title, "Professional Power BI & DAX Reporting")
+        self.assertEqual(first.card_seller_name, "Daniel S.")
+        self.assertEqual(first.card_seller_level, "Top Rated Seller")
+        self.assertEqual(first.card_price, 75.0)
+        self.assertEqual(first.currency, "USD")
+        self.assertEqual(first.card_rating, 4.9)
+        self.assertEqual(first.card_review_count, 1500)
+
+        self.assertEqual(second.card_title, "I will build automated python web scraping bots")
+        self.assertEqual(second.card_seller_name, "Alex Code")
+        self.assertEqual(second.card_price, 60.0)
+        self.assertEqual(second.currency, "EUR")
+        self.assertEqual(second.card_rating, 5.0)
+        self.assertEqual(second.card_review_count, 280)
+        self.assertIn("Pro Verified", second.badges)
+        self.assertIn("Rising Talent", second.badges)
+
+    def test_modern_gig_detail_parsing(self):
+        modern_md = """
+# Modern React & Next.js Web Development
+
+[Frontend Development](https://www.fiverr.com/categories/programming/web-development)
+
+## About the seller
+
+[Sarah Connor](https://www.fiverr.com/sarahdev)
+Top Rated Seller
+
+Country: Germany
+Member since Jan 2021
+Recent delivery: 2 days ago
+Response time: 1 hour
+
+## About this gig
+I specialize in building performant fullstack web applications using React and TypeScript.
+
+### Basic
+**$100**
+Single Page App
+* 3 days delivery
+* 2 revisions
+* Responsive Design
+
+### Standard
+**$250**
+Full Website
+* 5 days delivery
+* 5 revisions
+* Responsive Design
+"""
+        html = "<html><body><h1>Modern React & Next.js Web Development</h1></body></html>"
+        record = parse_gig_page(
+            "https://www.fiverr.com/sarahdev/modern-react-development",
+            html,
+            modern_md,
+            "Fallback title",
+            source_markdown=modern_md,
+        )
+        self.assertEqual(record.title, "Modern React & Next.js Web Development")
+        self.assertEqual(record.seller_username, "sarahdev")
+        self.assertEqual(record.seller_name, "Sarah Connor")
+        self.assertEqual(record.seller_country, "Germany")
+        self.assertEqual(record.seller_level, "Top Rated Seller")
+        self.assertEqual(record.member_since, "Jan 2021")
+        self.assertEqual(record.last_delivery, "2 days ago")
+        self.assertEqual(record.average_response_time, "1 hour")
+        self.assertEqual(record.starting_price_usd, 100.0)
+        self.assertEqual(len(record.packages), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
+

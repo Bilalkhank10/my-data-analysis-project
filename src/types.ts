@@ -49,6 +49,7 @@ export interface GigResult {
   member_since?: string;
   average_response_time?: string;
   last_delivery?: string;
+  orders_in_queue?: number;
   rating?: number;
   review_count?: number;
   starting_price_usd?: number;
@@ -153,4 +154,61 @@ export interface SimpleWorkflowRecord {
   markdown_url?: string;
   started_at?: string;
   finished_at?: string;
+}
+
+export type NicheVerdict = "golden" | "high" | "moderate" | "saturated";
+
+export interface NicheOpportunityItem {
+  niche: string;
+  category: string;
+  subcategory: string;
+  total_services: number;
+  avg_oiq: number;
+  low_review_p1_count: number;
+  p1_sample_size: number;
+  recency_score: number;
+  recency_details: string;
+  noi: number;
+  verdict: NicheVerdict;
+  verdict_label: string;
+  verdict_color: string;
+  suggested_price_range: string;
+  ranking_difficulty: "Low" | "Medium" | "High";
+  buyer_demand: "Very High" | "High" | "Moderate" | "Low";
+  tags: string[];
+  data_source?: "live-fiverr" | "cached" | "market-estimate";
+}
+
+export interface NicheScanQuery {
+  category?: string;
+  subcategory?: string;
+  query?: string;
+  live?: boolean;
+  min_noi?: number;
+  max_competition?: number;
+  limit?: number;
+}
+
+export interface NicheScanResponse {
+  scanned_at: string;
+  total_scanned: number;
+  filter_applied?: NicheScanQuery;
+  top_golden_niche?: string;
+  average_noi: number;
+  lowest_competition_niche?: string;
+  highest_demand_niche?: string;
+  results: NicheOpportunityItem[];
+}
+
+export interface SubcategoryInfo {
+  id: string;
+  name: string;
+  sample_niches: string[];
+}
+
+export interface CategoryInfo {
+  id: string;
+  name: string;
+  icon: string;
+  subcategories: SubcategoryInfo[];
 }

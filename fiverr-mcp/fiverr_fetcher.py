@@ -51,6 +51,89 @@ CLOUDINARY_PATTERN = re.compile(
     r"https?://(?:fiverr-res|fiverr-dev-res)\.cloudinary\.com/[^\s\]\)>\"']+",
     re.I,
 )
+BADGE_PATTERN = re.compile(
+    r"\b(Vetted Pro|Top Rated(?:\s+Seller)?|Level\s*[12](?:\s+Seller)?|Fiverr'?s Choice|Pro Verified|Rising Talent|Fiverr Select|Pro)\b",
+    re.I,
+)
+
+
+def is_bot_or_captcha_block(text: str | None) -> bool:
+    """Return True if text represents a Cloudflare / PerimeterX / Fiverr bot verification or CAPTCHA page."""
+    if not text:
+        return False
+    lower = text.lower()
+    signatures = (
+        "attention required! | cloudflare",
+        "attention required",
+        "just a moment...",
+        "it needs a human touch",
+        "access to this page has been denied",
+        "please verify you are a human",
+        "please verify that you are a human",
+        "verify you are a human",
+        "verify you are human",
+        "confirm you are human",
+        "press & hold",
+        "press and hold",
+        "security check",
+        "human verification",
+        "bot verification",
+        "pardon our interruption",
+        "cf-browser-verification",
+        "challenges.cloudflare.com",
+        "why have i been blocked",
+        "px-captcha",
+        "px-block",
+        "shield.perimeterx.net",
+        "our systems have detected unusual traffic",
+        "fiverr.com/captcha",
+        "enable javascript and cookies to continue",
+        "complete the security check",
+    )
+    for sig in signatures:
+        if sig in lower:
+            return True
+    if "cloudflare" in lower and ("ray id" in lower or "turnstile" in lower or "ddos protection" in lower):
+        return True
+    if "perimeterx" in lower or "perimeter-x" in lower:
+        return True
+    return False
+
+
+def is_captcha_or_challenge_field(value: str | None) -> bool:
+    """Sanitize fields so bot challenge text never leaks into title, seller_name, or about_text."""
+    if not value:
+        return False
+    lower = value.lower().strip()
+    challenge_phrases = (
+        "attention required",
+        "cloudflare",
+        "just a moment",
+        "human touch",
+        "access denied",
+        "access to this page has been denied",
+        "verify you are",
+        "press & hold",
+        "press and hold",
+        "security check",
+        "human verification",
+        "bot verification",
+        "pardon our interruption",
+        "perimeterx",
+        "unusual traffic",
+    )
+    return any(phrase in lower for phrase in challenge_phrases)
+
+
+def parse_review_count(raw: Any) -> int | None:
+    """Parse review count strings supporting 'k' suffixes like '1.2k', '1k+', '500'."""
+    if raw is None:
+        return None
+    cleaned = str(raw).replace(",", "").strip().lower()
+    k_match = re.match(r"^(\d+(?:\.\d+)?)\s*k\+?$", cleaned, re.I)
+    if k_match:
+        return int(round(float(k_match.group(1)) * 1000))
+    return _to_int(cleaned)
 
 ProgressCallback = Callable[[dict[str, Any]], Any]
 RecordsCallback = Callable[[list[dict[str, Any]]], Any]
@@ -466,7 +549,7 @@ def parse_search_page(
 
     for index, (position, raw_url, canonical) in enumerate(first_matches):
         next_position = first_matches[index + 1][0] if index + 1 < len(first_matches) else len(markdown)
-        card_start = markdown.rfind("\n[![", max(0, position - 2500), position)
+        card_start = markdown.rfind("[![", max(0, position - 2500), position)
         if card_start < 0:
             card_start = max(0, position - 800)
         segment = markdown[card_start:next_position]
@@ -476,17 +559,36 @@ def parse_search_page(
         username = canonical.split("/")[3]
 
         title: str | None = None
+        fallback_title: str | None = None
         for link_match in re.finditer(
             r"\[([^\]\n]{3,350})\]\((https?://[^)\s]+)\)", segment, re.I
         ):
             label = _clean_inline(link_match.group(1))
             target = normalize_gig_url(link_match.group(2))
-            if target == canonical and re.match(r"(?i)^(?:I will|Our agency will|We will)", label):
-                title = label
-                break
+            if target == canonical:
+                if re.match(r"(?i)^(?:I will|Our agency will|We will)", label) and not is_captcha_or_challenge_field(label):
+                    title = label
+                    break
+                if (
+                    not fallback_title
+                    and len(label) >= 8
+                    and not re.match(r"(?i)^(?:from|\$|us\$|€|£|level|top rated|vetted pro|ad|promoted|seller|image|online)\b", label)
+                    and not is_captcha_or_challenge_field(label)
+                ):
+                    fallback_title = label
+        if not title and fallback_title:
+            title = fallback_title
         if not title:
             image_alt = re.search(r"Image\s+\d+\s*:\s*([^\]]+)", segment, re.I)
-            title = _clean_inline(image_alt.group(1)) if image_alt else None
+            if image_alt:
+                alt_text = _clean_inline(image_alt.group(1))
+                if len(alt_text) >= 6 and not re.match(r"(?i)^(?:gig\s+image|thumbnail|preview)$", alt_text) and not is_captcha_or_challenge_field(alt_text):
+                    title = alt_text
+        if not title:
+            slug = canonical.split("/")[-1]
+            title = slug.replace("-", " ").title()
+        if is_captcha_or_challenge_field(title):
+            title = None
 
         seller_name = None
         profile_pattern = re.compile(
@@ -495,24 +597,43 @@ def parse_search_page(
         )
         profile_match = profile_pattern.search(segment)
         if profile_match:
-            seller_name = _clean_inline(profile_match.group(1))
+            candidate = _clean_inline(profile_match.group(1))
+            if not is_captcha_or_challenge_field(candidate):
+                seller_name = candidate
 
-        badges = _unique(
-            match.group(1)
-            for match in re.finditer(
-                r"\b(Vetted Pro|Top Rated|Level\s*[12]|Fiverr'?s Choice|Pro)\b",
-                segment,
-                re.I,
-            )
-        )
+        badges = _unique(match.group(1) for match in BADGE_PATTERN.finditer(segment))
         level = next(
-            (badge for badge in badges if re.match(r"(?i)^(?:Level|Top Rated|Vetted Pro)", badge)),
+            (badge for badge in badges if re.match(r"(?i)^(?:level\s*[12]|top rated|vetted pro|pro verified|rising talent)", badge)),
             None,
         )
+
         rating_match = re.search(
-            r"\*{0,2}([1-5](?:\.\d)?)\*{0,2}\s*\(([\d,]+)", segment
+            r"(?:\*\*|★)?\s*([1-5](?:\.\d)?)\s*(?:\*\*)?\s*\(([\d,.]+[kK]?)\)", segment
         )
-        price_match = re.search(r"(?:From|Starting at)\s*\$\s*([\d,.]+)", segment, re.I)
+        card_rating = _to_float(rating_match.group(1)) if rating_match else None
+        card_review_count = parse_review_count(rating_match.group(2)) if rating_match else None
+
+        card_price = None
+        card_currency = None
+        price_match = re.search(
+            r"(?:from|starting at|starts at)?\s*(?:\*{0,2})\s*(\$|US\$|€|£|CA\$|AU\$)\s*([\d,.]+)(?:\*{0,2})",
+            segment,
+            re.I,
+        )
+        if price_match:
+            card_price = _to_float(price_match.group(2))
+            sym = price_match.group(1).upper()
+            if sym == "€":
+                card_currency = "EUR"
+            elif sym == "£":
+                card_currency = "GBP"
+            elif "CA" in sym:
+                card_currency = "CAD"
+            elif "AU" in sym:
+                card_currency = "AUD"
+            else:
+                card_currency = "USD"
+
         sponsored = bool(re.search(r"(?im)^\s*(?:Ad|Promoted)\s*$", segment))
         if sponsored:
             sponsored_position += 1
@@ -551,10 +672,10 @@ def parse_search_page(
                 card_seller_name=seller_name,
                 card_seller_username=username,
                 card_seller_level=level,
-                card_rating=_to_float(rating_match.group(1)) if rating_match else None,
-                card_review_count=_to_int(rating_match.group(2)) if rating_match else None,
-                card_price=_to_float(price_match.group(1)) if price_match else None,
-                currency="USD" if price_match else None,
+                card_rating=card_rating,
+                card_review_count=card_review_count,
+                card_price=card_price,
+                currency=card_currency,
                 thumbnail_url=thumbnail,
                 badges=badges,
                 raw_card_text=segment[:6000].strip(),
@@ -582,11 +703,17 @@ def parse_packages_from_markdown(markdown: str) -> tuple[list[dict[str, Any]], s
             for column in range(1, package_count + 1):
                 raw_header = headers[column] if column < len(headers) else f"Package {column}"
                 name_match = re.search(r"(Basic|Standard|Premium)", raw_header, re.I)
-                name = name_match.group(1).title() if name_match else re.sub(r"\$[\d,.]+", "", raw_header).strip()
+                name = name_match.group(1).title() if name_match else re.sub(r"[\$€£][\d,.]+", "", raw_header).strip()
+                price_match = re.search(r"(?:\$|US\$|€|£)\s*([\d,.]+)", raw_header)
                 package: dict[str, Any] = {
                     "name": name or f"Package {column}",
-                    "price": _to_float(raw_header),
-                    "currency": "USD" if "$" in raw_header else None,
+                    "price": _to_float(price_match.group(1)) if price_match else _to_float(raw_header),
+                    "currency": (
+                        "EUR" if "€" in raw_header
+                        else "GBP" if "£" in raw_header
+                        else "USD" if "$" in raw_header
+                        else None
+                    ),
                     "description": None,
                     "delivery_time": None,
                     "revisions": None,
@@ -614,20 +741,23 @@ def parse_packages_from_markdown(markdown: str) -> tuple[list[dict[str, Any]], s
                 packages.append(package)
 
     if not packages:
-        # Fiverr often renders only the selected package above the page body.
-        selected = re.search(
-            r"^###\s+\*\*(Basic|Standard|Premium)\*\*\s*(.*?)(?=^###\s+|^#\s+I will|\nContinue\s*$)",
-            markdown,
+        # Fiverr often renders tier blocks (### **Basic** or ### Basic or ## Basic)
+        tier_pattern = re.compile(
+            r"^#{2,3}\s+(?:\*\*)?(Basic|Standard|Premium)(?:\*\*)?\s*(.*?)(?=^#{2,3}\s+(?:\*\*)?(?:Basic|Standard|Premium)\b|^#{1,2}\s+[A-Za-z]|\nContinue\s*$|$)",
             re.I | re.M | re.S,
         )
-        if selected:
-            name, block = selected.group(1).title(), selected.group(2)
-            price_match = re.search(r"\$\s*([\d,.]+)", block)
-            delivery_match = re.search(r"\*{0,2}([a-zA-Z0-9 -]*delivery)\*{0,2}", block, re.I)
-            revision_match = re.search(r"\*{0,2}([a-zA-Z0-9 -]*Revision[a-zA-Z0-9 -]*)\*{0,2}", block, re.I)
+        for tm in tier_pattern.finditer(markdown):
+            name, block = tm.group(1).title(), tm.group(2)
+            price_match = re.search(r"(?:\$|US\$|€|£)\s*([\d,.]+)", block)
+            delivery_match = re.search(r"(?:\*\*|\b)(\d+\s+day[s]?\s+delivery)\b", block, re.I) or re.search(
+                r"\*{0,2}([a-zA-Z0-9 -]*delivery)\*{0,2}", block, re.I
+            )
+            revision_match = re.search(r"(?:\*\*|\b)(unlimited\s+revisions?|\d+\s+revisions?)\b", block, re.I) or re.search(
+                r"\*{0,2}([a-zA-Z0-9 -]*Revision[a-zA-Z0-9 -]*)\*{0,2}", block, re.I
+            )
             features = [
                 _clean_inline(match.group(1))
-                for match in re.finditer(r"(?m)^\*\s+(.+)$", block)
+                for match in re.finditer(r"(?m)^\s*[-*+]\s+(.+)$", block)
             ]
             plain_lines = [
                 _clean_inline(line)
@@ -637,13 +767,18 @@ def parse_packages_from_markdown(markdown: str) -> tuple[list[dict[str, Any]], s
                 and "service fees" not in line.lower()
                 and "delivery" not in line.lower()
                 and "revision" not in line.lower()
-                and not line.lstrip().startswith("*")
+                and not line.lstrip().startswith(("-", "*", "+"))
             ]
             packages.append(
                 {
                     "name": name,
                     "price": _to_float(price_match.group(1)) if price_match else None,
-                    "currency": "USD" if price_match else None,
+                    "currency": (
+                        "EUR" if price_match and "€" in price_match.group(0)
+                        else "GBP" if price_match and "£" in price_match.group(0)
+                        else "USD" if price_match
+                        else None
+                    ),
                     "description": plain_lines[0] if plain_lines else None,
                     "delivery_time": _clean_inline(delivery_match.group(1)) if delivery_match else None,
                     "revisions": _clean_inline(revision_match.group(1)) if revision_match else None,
@@ -863,13 +998,17 @@ def _extract_media_urls(soup: BeautifulSoup, source_text: str = "") -> list[str]
 def _reader_title(markdown: str, url: str) -> str:
     heading = re.search(r"^#\s+(.+?)\s*$", markdown, re.M)
     if heading:
-        return _clean_inline(heading.group(1))
+        cand = _clean_inline(heading.group(1))
+        if not is_captcha_or_challenge_field(cand):
+            return cand
     metadata = re.search(r"^Title:\s*(.+?)\s*$", markdown, re.M)
     if metadata:
         value = metadata.group(1).strip()
         value = re.sub(r"^[^:]{1,80}:\s+(?=I will\b)", "", value, flags=re.I)
         value = re.sub(r"\s+for\s+\$[\d,.]+\s+on\s+fiverr\.com\s*$", "", value, flags=re.I)
-        return value.strip()
+        cand = _clean_inline(value.strip())
+        if not is_captcha_or_challenge_field(cand):
+            return cand
     return urlparse(url).path.rstrip("/").split("/")[-1].replace("-", " ").title()
 
 
@@ -890,6 +1029,8 @@ def parse_gig_page(
     title = title or _meta_content(soup, prop="og:title") or page_title or None
     if title:
         title = re.sub(r"\s+by\s+[^|]+\|\s*Fiverr\s*$", "", title, flags=re.I).strip()
+    if is_captcha_or_challenge_field(title):
+        title = urlparse(url).path.rstrip("/").split("/")[-1].replace("-", " ").title()
 
     service_nodes = [
         node
@@ -908,11 +1049,11 @@ def parse_gig_page(
     rating = _to_float(aggregate.get("ratingValue"))
     review_count = _to_int(aggregate.get("reviewCount") or aggregate.get("ratingCount"))
     rating_match = re.search(
-        r"\b([1-5](?:\.\d)?)\s*\(([\d,]+)(?:\s+reviews?)?\)", visible_text[:9000], re.I
+        r"(?:\*\*|★)?\s*([1-5](?:\.\d)?)\s*(?:\*\*)?\s*\(([\d,.]+[kK]?)(?:\s+reviews?)?\)", visible_text[:9000], re.I
     )
     if rating_match:
         rating = rating or _to_float(rating_match.group(1))
-        review_count = review_count or _to_int(rating_match.group(2))
+        review_count = review_count or parse_review_count(rating_match.group(2))
 
     offers = _first_value(primary_nodes, ("offers",))
     offer_list = offers if isinstance(offers, list) else [offers] if offers else []
@@ -934,12 +1075,38 @@ def parse_gig_page(
     package_prices = [float(item["price"]) for item in packages if item.get("price") is not None]
     starting_price = min(prices + package_prices) if prices or package_prices else None
     if starting_price is None:
-        price_match = re.search(r"(?:From|Starting at)\s*\$\s*([\d,.]+)", visible_text[:15000], re.I)
-        starting_price = _to_float(price_match.group(1)) if price_match else None
+        price_match = re.search(
+            r"(?:from|starting at|starts at)?\s*(?:\*{0,2})\s*(\$|US\$|€|£|CA\$|AU\$)\s*([\d,.]+)(?:\*{0,2})",
+            visible_text[:15000],
+            re.I,
+        )
+        starting_price = _to_float(price_match.group(2)) if price_match else None
+        if starting_price is not None and not currency:
+            sym = price_match.group(1).upper()
+            if sym == "€":
+                currency = "EUR"
+            elif sym == "£":
+                currency = "GBP"
+            elif "CA" in sym:
+                currency = "CAD"
+            elif "AU" in sym:
+                currency = "AUD"
+            else:
+                currency = "USD"
     if starting_price is not None:
         currency = currency or "USD"
 
     seller_name = _regex_group(r"Get to know\s+([^\n\r]+)", visible_text)
+    if not seller_name and source_markdown:
+        about_seller_sec = _markdown_heading_section(source_markdown, r"^#{1,3}\s+About\s+(?:the\s+)?seller\b")
+        if about_seller_sec:
+            link_m = re.search(r"\[([^\]\n]{2,80})\]\(https?://(?:www\.)?fiverr\.com/[^)]+\)", about_seller_sec, re.I)
+            if link_m:
+                seller_name = _clean_inline(link_m.group(1))
+            else:
+                head_m = re.search(r"^#{3,4}\s+([^\n\r]{2,80})", about_seller_sec, re.M)
+                if head_m:
+                    seller_name = _clean_inline(head_m.group(1))
     if not seller_name:
         seller_name = _regex_group(r"About the Seller\s*\n+([^\n\r]+)", visible_text)
     if not seller_name:
@@ -951,19 +1118,32 @@ def parse_gig_page(
         title_match = re.search(r"\s+by\s+([^|]+)\|\s*Fiverr\s*$", page_title, flags=re.I)
         if title_match:
             seller_name = title_match.group(1).strip()
+    if not seller_name and username:
+        seller_name = username.replace("_", " ").replace("-", " ").title()
+    if is_captcha_or_challenge_field(seller_name):
+        seller_name = None
+
     seller_level = _regex_group(
-        r"\b(Level\s*[12]|Top Rated|Vetted Pro|New Seller)\b", visible_text[:12000]
+        r"\b(Level\s*[12](?:\s+Seller)?|Top Rated(?:\s+Seller)?|Vetted Pro|Pro Verified|Rising Talent|New Seller)\b", visible_text[:12000]
     )
-    seller_country = _regex_group(r"(?:^|\n)[^\w]*From\s*(?:\n\s*)?([^\n\r]+)", visible_text)
-    member_since = _regex_group(r"[^\w]*Member since\s*(?:\n\s*)?([^\n\r]+)", visible_text)
-    response_time = _regex_group(r"[^\w]*Avg\.? response time\s*:?\s*(?:\n\s*)?([^\n\r]+)", visible_text)
-    last_delivery = _regex_group(r"[^\w]*Last delivery\s*(?:\n\s*)?([^\n\r]+)", visible_text)
+    seller_country = _regex_group(r"(?:^|\n)(?:From|Country|Location)\s*:?\s*(?:\n\s*)?([^\n\r$€£0-9]+)", visible_text)
+    if seller_country and (re.match(r"^[\$\d\s€£¥]", seller_country) or len(seller_country) > 50 or re.search(r"select|package|order|continue|delivery", seller_country, re.I)):
+        seller_country = None
+    member_since = _regex_group(r"(?:Member since|Joined|On Fiverr since)\s*:?\s*(?:\n\s*)?([^\n\r]+)", visible_text)
+    response_time = _regex_group(r"(?:Avg\.?|Average)?\s*response time\s*:?\s*(?:\n\s*)?([^\n\r]+)", visible_text)
+    last_delivery = _regex_group(r"(?:Last deliver(?:y|ed)|Recent delivery)\s*:?\s*(?:\n\s*)?([^\n\r]+)", visible_text)
 
     about = _section(
         visible_text,
         ("About this gig", "Gig Summary"),
         ("Get to know", "Compare packages", "About the seller"),
     )
+    if not about and source_markdown:
+        about_sec = _markdown_heading_section(source_markdown, r"^#{1,3}\s+About\s+(?:this\s+)?gig\b")
+        if about_sec:
+            about = _markdown_to_text(about_sec)
+    if is_captcha_or_challenge_field(about):
+        about = None
     packages_text = packages_text_md or _section(
         visible_text,
         ("Compare packages",),
@@ -1171,10 +1351,8 @@ class FiverrNicheFetcher:
                 if len(text.strip()) < 200:
                     raise FetcherError("Reader returned an empty or unusable response.")
                 
-                lower_text = text.lower()
-                if "it needs a human touch" in lower_text or "just a moment..." in lower_text or "access to this page has been denied" in lower_text:
-                    raise FetcherError("Fiverr captcha detected (human touch / just a moment)")
-                    
+                if is_bot_or_captcha_block(text):
+                    raise FetcherError("Fiverr CAPTCHA or bot challenge page detected")
                 return text
             except Exception as exc:
                 last_error = exc
@@ -1513,13 +1691,29 @@ class FiverrNicheFetcher:
                         # Search-card metadata is a useful fallback when a detail
                         # page omits an agency/seller field in its public rendering.
                         gig.title = gig.title or search_record.card_title
+                        if is_captcha_or_challenge_field(gig.title):
+                            slug = urlparse(search_record.url).path.rstrip("/").split("/")[-1]
+                            gig.title = slug.replace("-", " ").title()
                         gig.seller_name = gig.seller_name or search_record.card_seller_name
+                        if is_captcha_or_challenge_field(gig.seller_name):
+                            gig.seller_name = None
                         gig.seller_username = gig.seller_username or search_record.card_seller_username
                         gig.seller_level = gig.seller_level or search_record.card_seller_level
                         gig.rating = gig.rating or search_record.card_rating
                         gig.review_count = gig.review_count or search_record.card_review_count
                         gig.starting_price_usd = gig.starting_price_usd or search_record.card_price
                         gig.currency = gig.currency or search_record.currency
+                        if not gig.packages and gig.starting_price_usd:
+                            gig.packages = [
+                                {
+                                    "name": "Basic",
+                                    "price": gig.starting_price_usd,
+                                    "description": gig.about_text[:150] + "..." if gig.about_text else "Standard service package",
+                                    "delivery_time": gig.last_delivery or "3 days delivery",
+                                    "revisions": "1",
+                                    "features": {},
+                                }
+                            ]
                         if not gig.review_summary:
                             gig.review_summary = {}
                         if not gig.review_summary.get("total_reviews"):

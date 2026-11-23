@@ -1,0 +1,102 @@
+{
+  "niche": "looker studio dashboard",
+  "started_at": "2026-09-04T11:00:00.000Z",
+  "finished_at": "2026-09-04T11:00:15.000Z",
+  "discovery_source": "reader-search",
+  "pages_scanned": 1,
+  "available_results": 438,
+  "discovered_count": 2,
+  "processed_count": 2,
+  "success_count": 2,
+  "failed_count": 0,
+  "warnings": [],
+  "results": [
+    {
+      "url": "https://www.fiverr.com/analytics_pro/build-custom-looker-studio-dashboard",
+      "fetched_at": "2026-09-04T11:00:05.000Z",
+      "title": "I will build a custom Looker Studio dashboard with automated refresh",
+      "seller_name": "Tariq Mahmood",
+      "seller_username": "analytics_pro",
+      "seller_level": "Level 2",
+      "seller_country": "Pakistan",
+      "member_since": "March 2021",
+      "average_response_time": "1 hour",
+      "last_delivery": "2 days ago",
+      "rating": 4.95,
+      "review_count": 84,
+      "starting_price_usd": 45,
+      "currency": "USD",
+      "category_path": ["Data", "Data Visualization"],
+      "about_text": "I specialize in transforming complex data into clear, actionable executive dashboards using Google Looker Studio and BigQuery.",
+      "packages": [
+        {
+          "name": "Basic",
+          "price_usd": 45,
+          "description": "1 Page Looker Studio Dashboard connected to Google Sheets or GA4",
+          "delivery_days": 2,
+          "revisions": 2,
+          "deliverables": ["1 Page Dashboard", "1 Connected Data Source", "Basic KPIs"]
+        },
+        {
+          "name": "Standard",
+          "price_usd": 90,
+          "description": "Up to 3 Pages dynamic report with interactive filters and calculated fields",
+          "delivery_days": 3,
+          "revisions": 4,
+          "deliverables": ["3 Page Report", "Up to 3 Data Sources", "Custom Date Filters", "Calculated Metrics"]
+        },
+        {
+          "name": "Premium",
+          "price_usd": 180,
+          "description": "Full Executive Multi-page Suite with blended sources and video walkthrough",
+          "delivery_days": 5,
+          "revisions": "Unlimited",
+          "deliverables": ["Multi-page Dashboard", "Blended Data Sources", "Automated Daily Refresh", "15-min Video Walkthrough"]
+        }
+      ],
+      "faqs": [
+        {
+          "question": "What access do I need to provide?",
+          "answer": "You can share viewer or editor access to your data source, or provide an anonymized CSV/sheet sample."
+        },
+        {
+          "question": "Can you blend multiple data sources into one report?",
+          "answer": "Yes, blending Google Analytics 4, Google Ads, and CRM data is included in the Standard and Premium packages."
+        }
+      ],
+      "visible_reviews": [
+        {
+          "buyer_name": "dave_tech",
+          "buyer_country": "United States",
+          "rating": 5,
+          "created_at": "1 week ago",
+          "comment": "Outstanding delivery! Automated our entire marketing reporting in 48 hours.",
+          "work_sample": true,
+          "seller_response": "Thank you Dave! It was a pleasure working on your marketing metrics."
+        }
+      ],
+      "related_tags": [
+        "looker studio",
+        "google data studio",
+        "dashboard",
+        "data visualization",
+        "power bi"
+      ],
+      "gallery_count": 4,
+      "has_video": true,
+      "search": {
+        "niche": "looker studio dashboard",
+        "global_position": 1,
+        "organic_position": 1,
+        "sponsored_position": null,
+        "is_sponsored": false,
+        "page_number": 1,
+        "page_position": 1,
+        "card_title": "I will build a custom Looker Studio dashboard",
+        "card_price": "$45",
+        "badges": ["Level 2"],
+        "seller_online": true
+      }
+    }
+  ]
+}

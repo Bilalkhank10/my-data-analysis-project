@@ -7,6 +7,9 @@ import {
   parseFaqsFromMarkdown,
   parseReviewsFromMarkdown,
   parseGigMarkdown,
+  isBotOrCaptchaBlock,
+  isCaptchaOrChallengeField,
+  parseReviewCount,
 } from "../src/fiverr_fetcher.js";
 
 test("normalizeGigUrl accepts gig links and rejects non-gig paths", () => {
@@ -195,3 +198,159 @@ Message Sabir Muhammad
   assert.ok(gig.related_tags && gig.related_tags.includes("looker studio"));
   assert.ok(gig.category_path && gig.category_path.length >= 1);
 });
+
+test("isBotOrCaptchaBlock & isCaptchaOrChallengeField detect Cloudflare, PerimeterX, and bot challenges", () => {
+  assert.equal(isBotOrCaptchaBlock("# Attention Required! | Cloudflare\n\nPlease complete the security check to continue."), true);
+  assert.equal(isBotOrCaptchaBlock("Just a moment...\n\nEnable JavaScript and cookies to continue."), true);
+  assert.equal(isBotOrCaptchaBlock("Press & Hold to confirm you are a human (and not a bot)"), true);
+  assert.equal(isBotOrCaptchaBlock("Access to this page has been denied. PerimeterX shield.perimeterx.net"), true);
+  assert.equal(isBotOrCaptchaBlock("Why have I been blocked? Cloudflare Ray ID: 87834279ab"), true);
+  assert.equal(isBotOrCaptchaBlock("It needs a human touch - please verify you are a human"), true);
+
+  // Normal gig markdown should NOT trigger captcha detection
+  assert.equal(isBotOrCaptchaBlock("# I will build a professional Looker Studio dashboard\nGet to know John Doe\nFrom USA"), false);
+
+  // Field level guards
+  assert.equal(isCaptchaOrChallengeField("Attention Required! | Cloudflare"), true);
+  assert.equal(isCaptchaOrChallengeField("Please verify you are a human"), true);
+  assert.equal(isCaptchaOrChallengeField("Security Check"), true);
+  assert.equal(isCaptchaOrChallengeField("I will build a WordPress website"), false);
+  assert.equal(isCaptchaOrChallengeField("John Doe"), false);
+});
+
+test("parseReviewCount parses integer and 'k' suffixes", () => {
+  assert.equal(parseReviewCount("500"), 500);
+  assert.equal(parseReviewCount("1,250"), 1250);
+  assert.equal(parseReviewCount("1.2k"), 1200);
+  assert.equal(parseReviewCount("2.5k"), 2500);
+  assert.equal(parseReviewCount("10k"), 10000);
+  assert.equal(parseReviewCount("1k+"), 1000);
+  assert.equal(parseReviewCount(null), null);
+});
+
+test("search page: modern Fiverr formats with bold prices, k-review counts, headline titles, and modern badges", () => {
+  const markdown = `
+1,420 results
+
+[![Image 1: custom power bi reports](https://fiverr-res.cloudinary.com/t_gig_cards_web/gigs/pbi.jpg)](http://www.fiverr.com/daniels/pro-power-bi-dashboards?pos=1)
+
+[Daniel S.](http://www.fiverr.com/daniels?source=gig_cards)
+Top Rated Seller
+[Professional Power BI & DAX Reporting](http://www.fiverr.com/daniels/pro-power-bi-dashboards?pos=1)
+★ 4.9 (1.5k)
+From **$75**
+
+[![Image 2: python web scrapers](https://fiverr-res.cloudinary.com/t_gig_cards_web/gigs/py.jpg)](http://www.fiverr.com/alexcode/python-web-scraping?pos=2)
+
+[Alex Code](http://www.fiverr.com/alexcode?source=gig_cards)
+Pro Verified
+Rising Talent
+[I will build automated python web scraping bots](http://www.fiverr.com/alexcode/python-web-scraping?pos=2)
+**5.0** (280)
+From **€60**
+`;
+
+  const { records, availableResults } = parseSearchPage(markdown, "power bi", 1, new Set(), 0, 0, 0);
+  assert.equal(availableResults, 1420);
+  assert.equal(records.length, 2);
+
+  const [first, second] = records;
+  // First card: headline title without "I will", bold price, k-suffix review count, Top Rated Seller badge
+  assert.equal(first.card_title, "Professional Power BI & DAX Reporting");
+  assert.equal(first.card_seller_name, "Daniel S.");
+  assert.equal(first.card_seller_level, "Top Rated Seller");
+  assert.equal(first.card_price, 75);
+  assert.equal(first.currency, "USD");
+  assert.equal(first.card_rating, 4.9);
+  assert.equal(first.card_review_count, 1500);
+
+  // Second card: Pro Verified / Rising Talent badges, Euro price
+  assert.equal(second.card_title, "I will build automated python web scraping bots");
+  assert.equal(second.card_seller_name, "Alex Code");
+  assert.equal(second.card_price, 60);
+  assert.equal(second.currency, "EUR");
+  assert.equal(second.card_rating, 5.0);
+  assert.equal(second.card_review_count, 280);
+  assert.ok(second.badges.includes("Pro Verified"));
+  assert.ok(second.badges.includes("Rising Talent"));
+});
+
+test("full gig markdown: modern seller metadata, heading about section, and challenge sanitization", () => {
+  // Test case 1: Modern seller metadata with "## About the seller" instead of "Get to know"
+  const modernMarkdown = `
+# Modern React & Next.js Web Development
+
+[Frontend Development](https://www.fiverr.com/categories/programming/web-development)
+
+## About the seller
+
+[Sarah Connor](https://www.fiverr.com/sarahdev)
+Top Rated Seller
+
+Country: Germany
+Member since Jan 2021
+Recent delivery: 2 days ago
+Response time: 1 hour
+
+## About this gig
+I specialize in building performant fullstack web applications using React, TypeScript, and Next.js with clean code architecture.
+
+### Basic
+**$100**
+Single Page App
+* 3 days delivery
+* 2 revisions
+* Responsive Design
+* Source Code
+
+### Standard
+**$250**
+Full Website
+* 5 days delivery
+* 5 revisions
+* Responsive Design
+* Source Code
+* Database Integration
+
+## Frequently Asked Questions
+### Do you provide source code?
+Yes, full GitHub repository access is included.
+
+## Reviews
+**5.0** (1.2k)
+`;
+
+  const gig = parseGigMarkdown("https://www.fiverr.com/sarahdev/modern-react-development", modernMarkdown);
+  assert.equal(gig.title, "Modern React & Next.js Web Development");
+  assert.equal(gig.seller_username, "sarahdev");
+  assert.equal(gig.seller_name, "Sarah Connor");
+  assert.equal(gig.seller_country, "Germany");
+  assert.equal(gig.seller_level, "Top Rated Seller");
+  assert.equal(gig.member_since, "Jan 2021");
+  assert.equal(gig.last_delivery, "2 days ago");
+  assert.equal(gig.average_response_time, "1 hour");
+  assert.equal(gig.rating, 5.0);
+  assert.equal(gig.review_count, 1200);
+  assert.equal(gig.starting_price_usd, 100);
+  assert.ok(gig.about_text && gig.about_text.includes("performant fullstack web applications"));
+  assert.equal(gig.packages?.length, 2);
+  assert.equal(gig.packages?.[0].name, "Basic");
+  assert.equal(gig.packages?.[0].price_usd, 100);
+  assert.equal(gig.packages?.[1].name, "Standard");
+  assert.equal(gig.packages?.[1].price_usd, 250);
+
+  // Test case 2: If challenge text appears in title, it is sanitized to the slug title
+  const challengeMarkdown = `
+# Attention Required! | Cloudflare
+
+Please verify you are a human to continue.
+
+## About the seller
+Security Check
+`;
+  const sanitizedGig = parseGigMarkdown("https://www.fiverr.com/someuser/build-custom-dashboards", challengeMarkdown);
+  assert.equal(sanitizedGig.title, "Build Custom Dashboards");
+  assert.equal(sanitizedGig.seller_name, "Someuser");
+  assert.equal(sanitizedGig.about_text, undefined);
+});
+

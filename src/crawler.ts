@@ -162,6 +162,7 @@ export class FiverrCrawler {
       const title = titleTemplates[i % titleTemplates.length];
       const basePrice = priceTiers[i % priceTiers.length];
       const revs = Math.max(0, Math.round(180 - i * 14 + (i % 3) * 8));
+      const sampleOiq = Math.max(0, Math.round(7 - (i % 5) * 1.3 + (i % 2 === 0 ? 2 : 0)));
 
       results.push({
         url: `https://www.fiverr.com/${s.username}/do-professional-${encodeURIComponent(niche.toLowerCase().replace(/\s+/g, "-"))}-${i + 1}`,
@@ -175,6 +176,7 @@ export class FiverrCrawler {
         currency: "USD",
         rating: 4.9,
         review_count: revs,
+        orders_in_queue: sampleOiq,
         has_video: i % 2 === 0,
         last_delivery: s.days,
         search: {

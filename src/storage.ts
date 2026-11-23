@@ -68,6 +68,7 @@ export class Storage {
 
     this.db = new DatabaseSync(path.join(this.dataDir, "gigcraft.db"));
     this.db.exec(`
+      PRAGMA busy_timeout = 5000;
       PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS job_results (
@@ -182,6 +183,14 @@ export class Storage {
 
   getJob(id: string): JobRecord | undefined {
     return this.jobs.get(id);
+  }
+
+  getJobByNiche(niche: string): JobRecord | undefined {
+    const q = niche.trim().toLowerCase();
+    for (const job of this.jobs.values()) {
+      if (job.niche.trim().toLowerCase() === q) return job;
+    }
+    return undefined;
   }
 
   listJobs(limit: number = 20): JobRecord[] {

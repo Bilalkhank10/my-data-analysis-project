@@ -16,58 +16,6 @@ export const SIMPLE_HTML = `<!doctype html>
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<div id="authLockOverlay" class="auth-lock-overlay hidden">
-  <div class="login-card">
-    <div class="login-head">
-      <div class="login-badge">
-        <span>🔒</span>
-        <span>Protected Workspace</span>
-      </div>
-      <div class="login-brand">
-        <div class="brand" style="margin-right:0">
-          <span class="mark">G</span>
-          <div class="brand-text" style="text-align:left">
-            <strong class="brand-name">GigCraft</strong>
-            <small class="brand-sub">Access Control</small>
-          </div>
-        </div>
-      </div>
-      <h1>System Locked</h1>
-      <p>Enter the password to access GigCraft Studio, Market Intelligence, and AI tools.</p>
-    </div>
-
-    <form id="authLockForm" class="login-form">
-      <div id="authLockError" class="login-error" role="alert"></div>
-
-      <div class="field">
-        <label for="authLockPassword">System Password</label>
-        <div class="input-with-action">
-          <input 
-            type="password" 
-            id="authLockPassword" 
-            name="password" 
-            class="input" 
-            placeholder="Enter system password" 
-            required 
-            autocomplete="current-password" 
-            autofocus
-          >
-          <button type="button" id="authLockToggle" class="toggle-pwd-btn" title="Toggle password visibility" aria-label="Toggle password visibility">
-            👁️
-          </button>
-        </div>
-      </div>
-
-      <button type="submit" id="authLockSubmit" class="login-btn">
-        <span id="authLockBtnText">Unlock System →</span>
-      </button>
-    </form>
-
-    <div class="login-footer">
-      <span>Protected Workspace • GigCraft</span>
-    </div>
-  </div>
-</div>
 <div class="scrim" id="scrim"></div>
 <div class="toast-container" id="toastContainer"></div>
 <div class="app-shell">
@@ -82,6 +30,7 @@ export const SIMPLE_HTML = `<!doctype html>
     </a>
     <nav class="nav" id="topNav">
       <a class="active" href="/" id="navStudio"><span class="ico">✦</span>New draft</a>
+      <a href="/niche-finder" id="navNicheFinder" style="background:#eef2ff;color:#4f46e5;font-weight:700;border:1px solid #c7d2fe;"><span class="ico">🎯</span>Niche Finder <span class="nav-rollout-badge" style="background:#7c3aed;color:#fff;font-size:10px;padding:2px 6px;border-radius:10px;">NOI</span></a>
       <a href="/advanced" id="navLab"><span class="ico">▣</span>Lab</a>
     </nav>
     <div class="side-foot">
@@ -89,7 +38,6 @@ export const SIMPLE_HTML = `<!doctype html>
         <span id="keyDot" class="dot"></span>
         <span id="keyText">Checking AI…</span>
       </div>
-      <button id="logoutBtn" class="logout-btn" type="button" title="Lock session"><span class="ico">🔒</span>Lock</button>
     </div>
   </header>
 
@@ -98,12 +46,26 @@ export const SIMPLE_HTML = `<!doctype html>
       <section class="hero" id="hero">
         <h1>What should this gig sell?</h1>
         <p>Describe your service. GigCraft researches real competitor listings and writes a copy-ready listing.</p>
+        <div style="margin-top:16px;">
+          <a href="/niche-finder" style="display:inline-flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);border-radius:12px;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;box-shadow:0 6px 18px -2px rgba(79, 70, 229, 0.4);transition:transform .15s ease;">
+            <span style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:18px;">🎯</span>
+              <span>1-Click Low Competition &amp; High Demand Niche Finder (NOI Formula)</span>
+            </span>
+            <span style="background:rgba(255,255,255,0.22);padding:4px 10px;border-radius:6px;font-size:12px;">Launch Finder →</span>
+          </a>
+        </div>
       </section>
 
       <section id="creator" class="composer">
         <form id="createForm">
           <div class="field">
-            <label for="niche">Service niche or offering</label>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <label for="niche" style="margin:0;">Service niche or offering</label>
+              <a href="/niche-finder" style="color:#4f46e5;font-size:12px;font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:4px;padding:2px 8px;background:#eef2ff;border-radius:6px;border:1px solid #c7d2fe;">
+                <span>🎯 Need ideas? Use NOI Niche Finder →</span>
+              </a>
+            </div>
             <input id="niche" class="input" required minlength="2" maxlength="100" placeholder="e.g. Looker Studio dashboards for ecommerce brands" autofocus>
           </div>
           <div class="grid-2">
@@ -241,11 +203,6 @@ async function api(url, opts = {}) {
     headers['Authorization'] = 'Bearer ' + token;
   }
   const r = await fetch(url, { ...opts, headers });
-  if (r.status === 401) {
-    const overlay = $('authLockOverlay');
-    if (overlay) overlay.classList.remove('hidden');
-    throw new Error('Authentication required');
-  }
   let d = {};
   try { d = await r.json(); } catch {}
   if (!r.ok) throw new Error(detailMessage(d, 'Request failed: ' + r.status));
@@ -735,100 +692,6 @@ $('retryButton').onclick = () => {
   }
 };
 
-function initAuthGuard(onAuthSuccess) {
-  const overlay = $('authLockOverlay');
-  const form = $('authLockForm');
-  const pwdInput = $('authLockPassword');
-  const toggleBtn = $('authLockToggle');
-  const errorAlert = $('authLockError');
-  const submitBtn = $('authLockSubmit');
-  const logoutBtn = $('logoutBtn');
-
-  if (toggleBtn && pwdInput) {
-    toggleBtn.onclick = () => {
-      if (pwdInput.type === 'password') {
-        pwdInput.type = 'text';
-        toggleBtn.textContent = '🔒';
-      } else {
-        pwdInput.type = 'password';
-        toggleBtn.textContent = '👁️';
-      }
-      pwdInput.focus();
-    };
-  }
-
-  // Login system removed — the lock overlay can never be shown.
-  function showLock() {
-    if (overlay) overlay.classList.add('hidden');
-  }
-
-  function hideLock() {
-    if (overlay) overlay.classList.add('hidden');
-  }
-
-  if (logoutBtn) {
-    // Login system removed — nothing to log out of.
-    logoutBtn.onclick = () => showToast('No login required in this build', 'info');
-  }
-
-  if (form) {
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      const pwd = pwdInput.value.trim();
-      if (!pwd) {
-        pwdInput.focus();
-        return;
-      }
-      errorAlert.classList.remove('show');
-      errorAlert.textContent = '';
-      submitBtn.disabled = true;
-      submitBtn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span><span>Verifying credentials…</span>';
-
-      try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password: pwd })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.success && data.token) {
-          try { localStorage.setItem('gigcraft_auth_token', data.token); } catch {}
-          submitBtn.innerHTML = '<span>Access Granted ✓</span>';
-          submitBtn.style.background = 'var(--ok)';
-          setTimeout(() => {
-            submitBtn.disabled = false;
-            submitBtn.innerHTML = '<span id="authLockBtnText">Unlock System →</span>';
-            submitBtn.style.background = '';
-            hideLock();
-            if (typeof onAuthSuccess === 'function') {
-              onAuthSuccess();
-            }
-          }, 200);
-        } else {
-          submitBtn.disabled = false;
-          submitBtn.innerHTML = '<span id="authLockBtnText">Unlock System →</span>';
-          errorAlert.textContent = data.detail || 'Incorrect password. Access denied.';
-          errorAlert.classList.add('show');
-          pwdInput.focus();
-          pwdInput.select();
-        }
-      } catch (err) {
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = '<span id="authLockBtnText">Unlock System →</span>';
-        errorAlert.textContent = 'Network error. Please try again.';
-        errorAlert.classList.add('show');
-        pwdInput.focus();
-      }
-    };
-  }
-
-  // Login system removed — the studio is open (local tool).
-  hideLock();
-  if (typeof onAuthSuccess === 'function') {
-    onAuthSuccess();
-  }
-}
-
 async function initAppData() {
   try {
     const config = await api('/api/ai/config');
@@ -837,6 +700,13 @@ async function initAppData() {
     $('keyText').textContent = 'System Ready';
   } catch {
     $('keyText').textContent = 'Ready';
+  }
+  const urlParams = new URLSearchParams(window.location.search);
+  const prefillNiche = urlParams.get('niche');
+  if (prefillNiche) {
+    $('niche').value = prefillNiche;
+    $('niche').focus();
+    return;
   }
   const saved = localStorage.getItem('gigcraft-workflow');
   if (saved) {
@@ -852,7 +722,7 @@ async function initAppData() {
   }
 }
 
-initAuthGuard(initAppData);
+initAppData();
 </script>
 </body>
 </html>`;
@@ -876,58 +746,6 @@ export const INDEX_HTML = `<!doctype html>
   <link rel="stylesheet" href="/static/lab.css">
 </head>
 <body data-workspace="crawl">
-<div id="authLockOverlay" class="auth-lock-overlay hidden">
-  <div class="login-card">
-    <div class="login-head">
-      <div class="login-badge">
-        <span>🔒</span>
-        <span>Protected Workspace</span>
-      </div>
-      <div class="login-brand">
-        <div class="brand" style="margin-right:0">
-          <span class="mark">G</span>
-          <div class="brand-text" style="text-align:left">
-            <strong class="brand-name">GigCraft</strong>
-            <small class="brand-sub">Access Control</small>
-          </div>
-        </div>
-      </div>
-      <h1>System Locked</h1>
-      <p>Enter the password to access GigCraft Studio, Market Intelligence, and AI tools.</p>
-    </div>
-
-    <form id="authLockForm" class="login-form">
-      <div id="authLockError" class="login-error" role="alert"></div>
-
-      <div class="field">
-        <label for="authLockPassword">System Password</label>
-        <div class="input-with-action">
-          <input 
-            type="password" 
-            id="authLockPassword" 
-            name="password" 
-            class="input" 
-            placeholder="Enter system password" 
-            required 
-            autocomplete="current-password" 
-            autofocus
-          >
-          <button type="button" id="authLockToggle" class="toggle-pwd-btn" title="Toggle password visibility" aria-label="Toggle password visibility">
-            👁️
-          </button>
-        </div>
-      </div>
-
-      <button type="submit" id="authLockSubmit" class="login-btn">
-        <span id="authLockBtnText">Unlock System →</span>
-      </button>
-    </form>
-
-    <div class="login-footer">
-      <span>Protected Workspace • GigCraft</span>
-    </div>
-  </div>
-</div>
 <div class="scrim" id="scrim"></div>
 <div class="toast-container" id="toastContainer"></div>
 <div class="app-shell">
@@ -942,10 +760,11 @@ export const INDEX_HTML = `<!doctype html>
     </a>
     <nav class="nav" id="sideNav">
       <a href="/" id="navStudioLink"><span class="ico">✦</span>Studio</a>
+      <a href="/niche-finder" id="navNicheFinderLink" style="background:#eef2ff;color:#4f46e5;font-weight:700;border:1px solid #c7d2fe;"><span class="ico">🎯</span>Niche Finder <span class="nav-rollout-badge" style="background:#7c3aed;color:#fff;font-size:9px;padding:2px 5px;border-radius:8px;">NOI</span></a>
       <button type="button" data-workspace="crawl" id="tabCrawl" class="active"><span class="ico">🔍</span>Crawl</button>
       <button type="button" data-workspace="intelligence" id="tabIntelligence"><span class="ico">📊</span>Intelligence</button>
-      <button type="button" data-workspace="ai" id="tabAudit"><span class="ico">🤖</span>Audit</button>
-      <button type="button" data-workspace="builder" id="tabBuilder"><span class="ico">✍️</span>Builder</button>
+      <button type="button" data-workspace="ai" id="tabAudit"><span class="ico">🤖</span>Audit <span class="nav-rollout-badge">Rolling Out</span></button>
+      <button type="button" data-workspace="builder" id="tabBuilder"><span class="ico">✍️</span>Builder <span class="nav-rollout-badge">Rolling Out</span></button>
       <button type="button" data-workspace="raw" id="tabRaw"><span class="ico">📑</span>Source</button>
     </nav>
     <div class="side-foot">
@@ -953,7 +772,6 @@ export const INDEX_HTML = `<!doctype html>
         <span class="dot on"></span>
         <span>Workspace Ready</span>
       </div>
-      <button id="logoutBtn" class="logout-btn" type="button" title="Lock session"><span class="ico">🔒</span>Lock</button>
     </div>
   </header>
   <div class="stage">
@@ -961,6 +779,16 @@ export const INDEX_HTML = `<!doctype html>
       <div class="page-kicker">Research workspace</div>
       <h1 class="page-title">Market Intelligence & Strategy Lab</h1>
       <p class="lead">Crawl public listings, calculate deterministic market signals, audit with AI, and generate a draft ready to publish.</p>
+
+      <div style="margin-bottom:1.25rem;">
+        <a href="/niche-finder" style="display:inline-flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);border-radius:10px;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;box-shadow:0 6px 16px -4px rgba(79, 70, 229, 0.35);">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span style="font-size:16px;">🎯</span>
+            <span>Need low-competition niches to crawl? <strong>Launch 1-Click NOI Niche Finder →</strong></span>
+          </div>
+          <span style="background:rgba(255,255,255,0.2);padding:4px 10px;border-radius:6px;font-size:12px;">Open Finder</span>
+        </a>
+      </div>
 
       <form id="form" class="search-card composer workspace-crawl">
         <div>
@@ -1036,26 +864,38 @@ export const INDEX_HTML = `<!doctype html>
       </section>
 
       <section id="aiPanel" class="ai-panel workspace-ai">
+        <div class="rollout-banner">
+          <div class="rollout-icon">🚀</div>
+          <div class="rollout-body">
+            <div class="rollout-tag">Rolling Out This Feature</div>
+            <h3 class="rollout-title">AI Semantic Audit is Currently Deactivated</h3>
+            <p class="rollout-desc">We are actively rolling out upgraded competitor clustering, semantic gap intelligence, and live model integrations. This section is temporarily deactivated while rollout is underway.</p>
+            <div class="rollout-status-chip">
+              <span class="rollout-dot"></span> <span>Status: Rolling out this feature</span>
+            </div>
+          </div>
+        </div>
+
         <div class="ai-head">
           <div>
             <h2>Semantic Audit</h2>
             <p>Evidence-first evaluation of top competitor angles</p>
           </div>
-          <span id="aiKeyState" class="ai-state">AI Ready</span>
+          <span id="aiKeyState" class="ai-state rollout-pill">Rolling Out</span>
         </div>
-        <div class="ai-controls">
+        <div class="ai-controls deactivated-controls">
           <div>
             <label for="aiMode">Audit Depth</label>
-            <select id="aiMode">
-              <option value="standard" selected>Standard audit</option>
-              <option value="test">Quick test</option>
-              <option value="deep">Deep audit</option>
-              <option value="dry_run">Dry run (Local)</option>
+            <select id="aiMode" disabled>
+              <option value="standard" selected>Standard audit (Deactivated)</option>
+              <option value="test">Quick test (Deactivated)</option>
+              <option value="deep">Deep audit (Deactivated)</option>
+              <option value="dry_run">Dry run (Deactivated)</option>
             </select>
           </div>
           <div>
             <label for="aiMaxGigs">Max Competitors</label>
-            <select id="aiMaxGigs">
+            <select id="aiMaxGigs" disabled>
               <option value="5">5 listings</option>
               <option value="10" selected>10 listings</option>
               <option value="15">15 listings</option>
@@ -1064,9 +904,9 @@ export const INDEX_HTML = `<!doctype html>
           </div>
           <div>
             <label for="ownGigUrl">Your Gig URL (optional)</label>
-            <input id="ownGigUrl" placeholder="https://www.fiverr.com/user/your-gig">
+            <input id="ownGigUrl" placeholder="https://www.fiverr.com/user/your-gig" disabled>
           </div>
-          <button id="runAi" type="button">Run audit</button>
+          <button id="runAi" type="button" disabled class="btn-rollout" title="Feature deactivated: rolling out">Rolling out this feature</button>
         </div>
         <div id="aiProgress" class="ai-progress">
           <div class="progress-track"><div id="aiProgressBar" class="progress-bar"></div></div>
@@ -1085,58 +925,64 @@ export const INDEX_HTML = `<!doctype html>
       </section>
 
       <section id="builderPanel" class="builder-panel workspace-builder">
+        <div class="rollout-banner">
+          <div class="rollout-icon">✍️</div>
+          <div class="rollout-body">
+            <div class="rollout-tag">Rolling Out This Feature</div>
+            <h3 class="rollout-title">Gig Builder is Currently Deactivated</h3>
+            <p class="rollout-desc">We are actively rolling out enhanced copy generation engines, automated 3-tier package optimizers, and deterministic compliance verification. This section is temporarily deactivated while rollout is underway.</p>
+            <div class="rollout-status-chip">
+              <span class="rollout-dot"></span> <span>Status: Rolling out this feature</span>
+            </div>
+          </div>
+        </div>
+
         <div class="builder-head">
           <div>
             <h2>Gig Builder</h2>
             <p>Generate a competitive, copy-ready listing</p>
           </div>
           <div class="approval">
-            <span id="builderStatus">Ready</span>
+            <span id="builderStatus" class="rollout-pill">Rolling Out</span>
             <button id="approveDraft" class="secondary" type="button" style="display:none">Approve draft</button>
           </div>
         </div>
-        <div class="builder-controls">
+        <div class="builder-controls deactivated-controls">
           <div>
             <label for="builderMode">Generation Mode</label>
-            <select id="builderMode">
-              <option value="standard" selected>Standard draft</option>
-              <option value="deep">Deep refine</option>
-              <option value="dry_run">Dry run (Offline)</option>
+            <select id="builderMode" disabled>
+              <option value="standard" selected>Standard draft (Deactivated)</option>
+              <option value="deep">Deep refine (Deactivated)</option>
+              <option value="dry_run">Dry run (Deactivated)</option>
             </select>
           </div>
           <div>
             <label for="builderTargetUrl">Existing Gig URL (optional)</label>
-            <input id="builderTargetUrl" placeholder="https://www.fiverr.com/user/gig">
+            <input id="builderTargetUrl" placeholder="https://www.fiverr.com/user/gig" disabled>
           </div>
           <div>
             <label for="builderBuyer">Target Buyer Persona</label>
-            <input id="builderBuyer" placeholder="e.g. ecommerce brands">
+            <input id="builderBuyer" placeholder="e.g. ecommerce brands" disabled>
           </div>
           <div>
             <label for="builderPositioning">Positioning Goal</label>
-            <input id="builderPositioning" placeholder="e.g. GA4 + Looker Studio specialist">
+            <input id="builderPositioning" placeholder="e.g. GA4 + Looker Studio specialist" disabled>
           </div>
           <div>
             <label for="builderTone">Tone</label>
-            <select id="builderTone">
-              <option value="professional" selected>Professional</option>
-              <option value="consultative">Consultative</option>
-              <option value="technical">Technical</option>
-              <option value="friendly">Friendly</option>
-              <option value="premium">Premium</option>
+            <select id="builderTone" disabled>
+              <option value="professional" selected>Professional (Deactivated)</option>
             </select>
           </div>
           <div>
             <label for="builderPricing">Pricing Strategy</label>
-            <select id="builderPricing">
-              <option value="market_aligned" selected>Market aligned</option>
-              <option value="budget">Budget entry</option>
-              <option value="premium">Premium</option>
+            <select id="builderPricing" disabled>
+              <option value="market_aligned" selected>Market aligned (Deactivated)</option>
             </select>
           </div>
         </div>
         <div class="builder-actions">
-          <button id="runBuilder" type="button">Build draft</button>
+          <button id="runBuilder" type="button" disabled class="btn-rollout" title="Feature deactivated: rolling out">Rolling out this feature</button>
           <a id="downloadDraft" class="button secondary" href="#" style="display:none">Download Markdown</a>
         </div>
         <div id="builderProgress" class="ai-progress">
@@ -1252,11 +1098,6 @@ async function api(url, options = {}) {
     headers['Authorization'] = 'Bearer ' + token;
   }
   const r = await fetch(url, { ...options, headers });
-  if (r.status === 401) {
-    const overlay = $('authLockOverlay');
-    if (overlay) overlay.classList.remove('hidden');
-    throw new Error('Authentication required');
-  }
   let d = {};
   try { d = await r.json(); } catch {}
   if (!r.ok) throw new Error(detailMessage(d, 'Request failed'));
@@ -1331,9 +1172,12 @@ function renderGig(gig, index) {
   meta.appendChild(chip(search.is_sponsored ? 'Sponsored' : 'Organic', search.is_sponsored ? 'ad' : ''));
   if (search.organic_position) meta.appendChild(chip('Organic #' + search.organic_position));
   if (gig.seller_name || gig.seller_username) meta.appendChild(chip('Seller: ' + (gig.seller_name || gig.seller_username)));
+  if (gig.seller_country) meta.appendChild(chip(gig.seller_country));
   if (gig.seller_level) meta.appendChild(chip(gig.seller_level));
   if (gig.rating) meta.appendChild(chip('★ ' + gig.rating + (gig.review_count ? ' (' + gig.review_count + ')' : '')));
   if (search.seller_online) meta.appendChild(chip('Online'));
+  if (gig.last_delivery) meta.appendChild(chip('Delivery: ' + gig.last_delivery));
+  if (gig.error) meta.appendChild(chip('Notice: ' + (gig.error.length > 40 ? gig.error.slice(0, 38) + '…' : gig.error), 'error'));
   left.appendChild(meta);
   main.appendChild(left);
 
@@ -1844,42 +1688,8 @@ document.querySelectorAll('#aiTabs button').forEach(b => {
   b.onclick = () => renderAiTab(b.dataset.aiTab);
 });
 
-$('runAi').onclick = async () => {
-  if (!currentJobId) {
-    showToast('Please start a crawl first.', 'error');
-    return;
-  }
-  $('runAi').disabled = true;
-  $('aiProgress').classList.add('show');
-  $('aiProgressText').textContent = 'Running semantic audit with Gemini…';
-  try {
-    const run = await api('/api/jobs/' + currentJobId + '/ai-runs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        mode: $('aiMode').value,
-        max_gigs: Number($('aiMaxGigs').value)
-      })
-    });
-    currentAiRunId = run.id;
-    while (true) {
-      const res = await api('/api/ai-runs/' + currentAiRunId);
-      if (res.status === 'completed') {
-        aiResult = await api('/api/ai-runs/' + currentAiRunId + '/result');
-        $('aiResults').classList.add('show');
-        renderAiTab('ai_overview');
-        showToast('Semantic audit completed!', 'success');
-        break;
-      }
-      if (res.status === 'failed') throw new Error(res.error || 'Audit failed');
-      await new Promise(r => setTimeout(r, 1000));
-    }
-  } catch (e) {
-    showToast(e.message, 'error');
-  } finally {
-    $('runAi').disabled = false;
-    $('aiProgress').classList.remove('show');
-  }
+$('runAi').onclick = () => {
+  showToast('Rolling out this feature: The AI Semantic Audit is currently deactivated.', 'info');
 };
 
 function renderBuilderTab(tab) {
@@ -1934,47 +1744,8 @@ document.querySelectorAll('#builderTabs button').forEach(b => {
   b.onclick = () => renderBuilderTab(b.dataset.builderTab);
 });
 
-$('runBuilder').onclick = async () => {
-  if (!currentJobId) {
-    showToast('Please start a crawl first.', 'error');
-    return;
-  }
-  $('runBuilder').disabled = true;
-  $('builderProgress').classList.add('show');
-  $('builderProgressText').textContent = 'Building gig draft with Gemini…';
-  try {
-    const run = await api('/api/jobs/' + currentJobId + '/generation-runs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        mode: $('builderMode').value,
-        target_buyer: $('builderBuyer').value,
-        positioning_goal: $('builderPositioning').value,
-        tone: $('builderTone').value,
-        pricing_preference: $('builderPricing').value
-      })
-    });
-    currentBuilderRunId = run.id;
-    while (true) {
-      const res = await api('/api/generation-runs/' + currentBuilderRunId);
-      if (res.status === 'completed') {
-        builderResult = await api('/api/generation-runs/' + currentBuilderRunId + '/result');
-        $('builderResults').classList.add('show');
-        $('downloadDraft').href = authUrl('/api/generation-runs/' + currentBuilderRunId + '/export.md');
-        $('downloadDraft').style.display = 'inline-flex';
-        renderBuilderTab('draft');
-        showToast('Gig draft created!', 'success');
-        break;
-      }
-      if (res.status === 'failed') throw new Error(res.error || 'Generation failed');
-      await new Promise(r => setTimeout(r, 1000));
-    }
-  } catch (e) {
-    showToast(e.message, 'error');
-  } finally {
-    $('runBuilder').disabled = false;
-    $('builderProgress').classList.remove('show');
-  }
+$('runBuilder').onclick = () => {
+  showToast('Rolling out this feature: The Gig Builder is currently deactivated.', 'info');
 };
 
 function renderJob(job) {
@@ -2086,6 +1857,23 @@ async function loadResults(offset) {
 $('prev').onclick = () => loadResults(Math.max(0, currentOffset - PAGE_SIZE));
 $('next').onclick = () => loadResults(currentOffset + PAGE_SIZE);
 
+const cancelBtn = $('cancel');
+if (cancelBtn) {
+  cancelBtn.onclick = async () => {
+    if (!currentJobId) return;
+    cancelBtn.disabled = true;
+    try {
+      const job = await api('/api/jobs/' + currentJobId + '/cancel', { method: 'POST' });
+      renderJob(job);
+      showToast('Job cancelled', 'info');
+    } catch (e) {
+      showToast(e.message || 'Failed to cancel job', 'error');
+    } finally {
+      cancelBtn.disabled = false;
+    }
+  };
+}
+
 $('form').addEventListener('submit', async e => {
   e.preventDefault();
   switchWorkspace('crawl');
@@ -2115,101 +1903,12 @@ $('form').addEventListener('submit', async e => {
   }
 });
 
-function initAuthGuard(onAuthSuccess) {
-  const overlay = $('authLockOverlay');
-  const form = $('authLockForm');
-  const pwdInput = $('authLockPassword');
-  const toggleBtn = $('authLockToggle');
-  const errorAlert = $('authLockError');
-  const submitBtn = $('authLockSubmit');
-  const logoutBtn = $('logoutBtn');
-
-  if (toggleBtn && pwdInput) {
-    toggleBtn.onclick = () => {
-      if (pwdInput.type === 'password') {
-        pwdInput.type = 'text';
-        toggleBtn.textContent = '🔒';
-      } else {
-        pwdInput.type = 'password';
-        toggleBtn.textContent = '👁️';
-      }
-      pwdInput.focus();
-    };
-  }
-
-  // Login system removed — the lock overlay can never be shown.
-  function showLock() {
-    if (overlay) overlay.classList.add('hidden');
-  }
-
-  function hideLock() {
-    if (overlay) overlay.classList.add('hidden');
-  }
-
-  if (logoutBtn) {
-    // Login system removed — nothing to log out of.
-    logoutBtn.onclick = () => showToast('No login required in this build', 'info');
-  }
-
-  if (form) {
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      const pwd = pwdInput.value.trim();
-      if (!pwd) {
-        pwdInput.focus();
-        return;
-      }
-      errorAlert.classList.remove('show');
-      errorAlert.textContent = '';
-      submitBtn.disabled = true;
-      submitBtn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span><span>Verifying credentials…</span>';
-
-      try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password: pwd })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.success && data.token) {
-          try { localStorage.setItem('gigcraft_auth_token', data.token); } catch {}
-          submitBtn.innerHTML = '<span>Access Granted ✓</span>';
-          submitBtn.style.background = 'var(--ok)';
-          setTimeout(() => {
-            submitBtn.disabled = false;
-            submitBtn.innerHTML = '<span id="authLockBtnText">Unlock System →</span>';
-            submitBtn.style.background = '';
-            hideLock();
-            if (typeof onAuthSuccess === 'function') {
-              onAuthSuccess();
-            }
-          }, 200);
-        } else {
-          submitBtn.disabled = false;
-          submitBtn.innerHTML = '<span id="authLockBtnText">Unlock System →</span>';
-          errorAlert.textContent = data.detail || 'Incorrect password. Access denied.';
-          errorAlert.classList.add('show');
-          pwdInput.focus();
-          pwdInput.select();
-        }
-      } catch (err) {
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = '<span id="authLockBtnText">Unlock System →</span>';
-        errorAlert.textContent = 'Network error. Please try again.';
-        errorAlert.classList.add('show');
-        pwdInput.focus();
-      }
-    };
-  }
-
-  // Login system removed — the studio is open (local tool).
-  hideLock();
-  if (typeof onAuthSuccess === 'function') {
-    onAuthSuccess();
-  }
-}
-
 async function initLabData() {
+  const urlParams = new URLSearchParams(window.location.search);
+  const prefillNiche = urlParams.get('niche');
+  if (prefillNiche) {
+    $('niche').value = prefillNiche;
+  }
   try {
     const recent = await api('/api/jobs?limit=1');
     if (recent.jobs && recent.jobs.length) {
@@ -2224,153 +1923,849 @@ async function initLabData() {
   } catch {}
 }
 
-initAuthGuard(initLabData);
+initLabData();
 </script>
 </body>
 </html>`;
 
-export const LOGIN_HTML = `<!doctype html>
+export const NICHE_FINDER_HTML = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GigCraft — Password Access</title>
-  <meta name="description" content="Password-protected access to GigCraft Studio and Intelligence Lab.">
-  <meta name="theme-color" content="#f8fafc">
-  <meta name="color-scheme" content="light">
+  <title>GigCraft — 1-Click NOI Niche Opportunity Finder</title>
+  <meta name="description" content="Find low-competition and highly-demanded Fiverr sub-categories and long-tail niches using the Enhanced NOI Formula.">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/app.css">
+  <style>
+    .math-formula-box {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-family: var(--font-display);
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #ffffff;
+      padding: 6px 0;
+    }
+    .math-prefix { font-style: italic; color: #cbd5e1; margin-right: 4px; }
+    .math-var { font-size: 1.4rem; font-weight: 800; color: #e0e7ff; }
+    .math-fraction {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      padding: 0 4px;
+    }
+    .math-numerator {
+      padding: 0 10px 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #a5b4fc;
+      border-bottom: 2px solid rgba(255, 255, 255, 0.7);
+      white-space: nowrap;
+    }
+    .math-denominator {
+      padding: 4px 10px 0;
+      color: #fca5a5;
+      white-space: nowrap;
+    }
+    .math-op { color: #e2e8f0; font-size: 1.25rem; }
+    .math-const { color: #fde047; font-family: var(--mono); font-size: 1.3rem; }
+    .math-dot { color: #94a3b8; font-size: 0.85rem; }
+
+    .niche-shell { max-width: 1320px; margin: 0 auto; padding: 0 1.5rem 4rem; }
+    .formula-card {
+      background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #1e293b 100%);
+      color: #ffffff;
+      border-radius: var(--r);
+      padding: 1.75rem 2rem;
+      margin-bottom: 2rem;
+      box-shadow: 0 12px 32px -8px rgba(30, 27, 75, 0.4);
+      position: relative;
+      overflow: hidden;
+    }
+    .formula-card::after {
+      content: "";
+      position: absolute;
+      top: -40%;
+      right: -10%;
+      width: 320px;
+      height: 320px;
+      background: radial-gradient(circle, rgba(139, 92, 246, 0.25) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .formula-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .formula-title {
+      font-family: var(--font-display);
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #e0e7ff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .formula-badge {
+      background: rgba(139, 92, 246, 0.35);
+      border: 1px solid rgba(196, 181, 253, 0.4);
+      color: #ede9fe;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-weight: 600;
+    }
+    .formula-display {
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: var(--r-sm);
+      padding: 1.25rem 1.5rem;
+      text-align: center;
+      margin-bottom: 1.25rem;
+      backdrop-filter: blur(8px);
+      font-size: 1.25rem;
+      overflow-x: auto;
+    }
+    .formula-breakdown {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .var-pill {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: var(--r-sm);
+      padding: 10px 14px;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .var-pill strong {
+      color: #a5b4fc;
+      display: block;
+      font-size: 13px;
+      margin-bottom: 2px;
+    }
+    .finder-panel {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--r);
+      padding: 1.75rem;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 2rem;
+    }
+    .category-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 1.25rem;
+    }
+    .chip {
+      background: var(--bg-2);
+      border: 1px solid var(--line);
+      color: var(--ink-2);
+      border-radius: 20px;
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all .15s ease;
+    }
+    .chip:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+    .chip.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.3);
+    }
+    .finder-form-grid {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 1fr 1fr auto;
+      gap: 12px;
+      align-items: end;
+    }
+    @media (max-width: 960px) {
+      .finder-form-grid { grid-template-columns: 1fr 1fr; }
+      .finder-form-grid .btn-scan { grid-column: span 2; }
+    }
+    @media (max-width: 600px) {
+      .finder-form-grid { grid-template-columns: 1fr; }
+      .finder-form-grid .btn-scan { grid-column: span 1; }
+    }
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+      margin-bottom: 2rem;
+    }
+    .kpi-card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      padding: 1.25rem 1.5rem;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .kpi-card .lbl { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-card .val { font-family: var(--font-display); font-size: 1.5rem; font-weight: 700; color: var(--ink); }
+    .kpi-card .sub { font-size: 12px; color: var(--muted); }
+    .kpi-card.golden {
+      border-color: #c4b5fd;
+      background: linear-gradient(135deg, #faf5ff 0%, #ffffff 100%);
+    }
+    .kpi-card.golden .val { color: #7c3aed; }
+    .opportunity-table-card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--r);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .table-top {
+      padding: 1.25rem 1.5rem;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .table-title { font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; color: var(--ink); }
+    .table-search { max-width: 280px; }
+    .noi-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-weight: 700;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .noi-golden { background: #f3e8ff; color: #7e22ce; border: 1px solid #d8b4fe; }
+    .noi-high { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+    .noi-moderate { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+    .noi-saturated { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+    .niche-title-cell { display: flex; flex-direction: column; gap: 4px; }
+    .niche-name { font-weight: 700; color: var(--ink); font-size: 14px; text-decoration: none; }
+    .niche-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+    .niche-tag { background: var(--bg-2); padding: 1px 6px; border-radius: 4px; font-family: var(--mono); }
+    .btn-action-sm {
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: var(--r-xs);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      color: var(--ink-2);
+      transition: all .15s ease;
+    }
+    .btn-action-sm:hover { background: var(--bg-2); border-color: var(--line-2); }
+    .btn-action-primary {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+    .btn-action-primary:hover {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    .btn-scan {
+      background: linear-gradient(135deg, #4338ca 0%, #2563eb 100%);
+      color: #ffffff;
+      font-weight: 700;
+      padding: 10px 22px;
+      border-radius: var(--r-sm);
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+      transition: all .15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-scan:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(37, 99, 235, 0.45); }
+    .btn-scan:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+    .badge-p1 { background: #e0f2fe; color: #0369a1; font-weight: 600; padding: 2px 7px; border-radius: 12px; font-size: 12px; }
+    .badge-queue { background: #fef3c7; color: #92400e; font-weight: 600; padding: 2px 7px; border-radius: 12px; font-size: 12px; }
+    .badge-services { font-family: var(--mono); font-weight: 600; font-size: 12px; }
+    .badge-source { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; }
+    .badge-source.live { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+    .badge-source.cached { background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; }
+    .badge-source.estimate { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .row-pulse { animation: rowHighlight 1.5s ease-out; }
+    @keyframes rowHighlight { 0% { background: #f0fdf4; } 100% { background: transparent; } }
+    .toggle-live-box { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--ink); }
+    .toggle-live-box input[type="checkbox"] { width: 16px; height: 16px; accent-color: #10b981; cursor: pointer; }
+  </style>
 </head>
-<body>
-<div class="login-stage">
-  <div class="login-card" id="loginCard">
-    <div class="login-head">
-      <div class="login-badge">
-        <span>🔒</span>
-        <span>Protected Workspace</span>
+<body data-workspace="niche-finder">
+<div class="scrim" id="scrim"></div>
+<div class="toast-container" id="toastContainer"></div>
+<div class="app-shell">
+  <header class="topbar" id="appHeader">
+    <button class="menu-btn" id="menuBtn" type="button" aria-label="Open menu">☰</button>
+    <a class="brand" href="/" id="brandLink">
+      <span class="mark">G</span>
+      <div class="brand-text">
+        <strong class="brand-name">GigCraft</strong>
+        <small class="brand-sub">Niche Finder</small>
       </div>
-      <div class="login-brand">
-        <div class="brand" style="margin-right:0">
-          <span class="mark">G</span>
-          <div class="brand-text" style="text-align:left">
-            <strong class="brand-name">GigCraft</strong>
-            <small class="brand-sub">Access Control</small>
+    </a>
+    <nav class="nav" id="sideNav">
+      <a href="/" id="navStudioLink"><span class="ico">✦</span>Studio</a>
+      <a href="/advanced" id="navLabLink"><span class="ico">▣</span>Lab</a>
+      <a href="/niche-finder" class="active" id="navNicheFinderLink"><span class="ico">🎯</span>Niche Finder <span class="nav-rollout-badge" style="background:#8b5cf6;color:#fff;font-size:10px;padding:2px 6px;border-radius:10px;">NOI</span></a>
+    </nav>
+    <div class="side-foot">
+      <div class="status-row">
+        <span class="dot on"></span>
+        <span>NOI Engine Active</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="stage">
+    <main class="canvas wide wrap niche-shell">
+      <div class="page-kicker">Opportunity Intelligence</div>
+      <h1 class="page-title">1-Click Low Competition &amp; High Demand Niche Finder</h1>
+      <p class="lead">Scan categories, sub-categories, and long-tail niches with 1 click to uncover golden freelance opportunities using the Enhanced NOI Formula.</p>
+
+      <!-- Enhanced Formula Banner -->
+      <section class="formula-card" id="formulaSection">
+        <div class="formula-header">
+          <div class="formula-title">
+            <span>✨ The Enhanced Niche Opportunity Index (NOI)</span>
+          </div>
+          <span class="formula-badge">Mathematical Market Scoring</span>
+        </div>
+
+        <div class="formula-display" id="formulaKatex">
+          <div class="math-formula-box">
+            <span class="math-prefix">"Enhanced Formula:</span>
+            <span class="math-var">NOI</span>
+            <span class="math-op">=</span>
+            <div class="math-fraction">
+              <div class="math-numerator">
+                <span>Avg OIQ</span>
+                <span class="math-dot">×</span>
+                <span>Low-Review Gigs on P1</span>
+                <span class="math-dot">×</span>
+                <span>Recency Score</span>
+              </div>
+              <div class="math-denominator">
+                <span>Total Services</span>
+              </div>
+            </div>
+            <span class="math-op">×</span>
+            <span class="math-const">1,000"</span>
           </div>
         </div>
-      </div>
-      <h1 id="loginTitle">System Locked</h1>
-      <p>Enter the password to access GigCraft Studio, Market Intelligence, and AI builder tools.</p>
-    </div>
 
-    <form id="loginForm" class="login-form">
-      <div id="errorAlert" class="login-error" role="alert"></div>
-
-      <div class="field">
-        <label for="passwordInput">System Password</label>
-        <div class="input-with-action">
-          <input 
-            type="password" 
-            id="passwordInput" 
-            name="password" 
-            class="input" 
-            placeholder="Enter system password" 
-            required 
-            autocomplete="current-password" 
-            autofocus
-          >
-          <button type="button" id="togglePwd" class="toggle-pwd-btn" title="Show or hide password" aria-label="Toggle password visibility">
-            👁️
-          </button>
+        <div class="formula-breakdown">
+          <div class="var-pill">
+            <strong>Avg OIQ (Buyer Demand)</strong>
+            Average active orders in queue across Page 1 gigs. High queue proves real paying buyer demand.
+          </div>
+          <div class="var-pill">
+            <strong>Low-Review Gigs on P1 (Low Barrier)</strong>
+            Count of Page 1 gigs with &lt; 50 reviews. Proves newer sellers can rank without thousands of reviews.
+          </div>
+          <div class="var-pill">
+            <strong>Recency Score (1–10)</strong>
+            Delivery velocity: recent completed orders (hours/days ago) ensure steady marketplace cashflow.
+          </div>
+          <div class="var-pill">
+            <strong>Total Services (Competition)</strong>
+            Total available gigs in search. Denominator penalizes saturated mega-niches (&gt;10k services).
+          </div>
         </div>
+      </section>
+
+      <!-- 1-Click Scanner Control Panel -->
+      <section class="finder-panel">
+        <div style="font-weight:700;font-size:14px;color:var(--ink);margin-bottom:8px;">Choose Category:</div>
+        <div class="category-chips" id="categoryChips">
+          <button type="button" class="chip active" data-cat="">🌟 All Categories</button>
+        </div>
+
+        <form id="scanForm" class="finder-form-grid">
+          <div class="field">
+            <label for="subcategorySelect">Subcategory</label>
+            <select id="subcategorySelect" class="input">
+              <option value="">All Subcategories (Top Curated)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="customQuery">Or Custom Seed Keyword</label>
+            <input id="customQuery" class="input" placeholder="e.g. crypto, notion, shopify, figma...">
+          </div>
+          <div class="field">
+            <label for="minNoiFilter">Min NOI Score</label>
+            <select id="minNoiFilter" class="input">
+              <option value="0">All Opportunities</option>
+              <option value="5">Moderate+ (NOI ≥ 5)</option>
+              <option value="15" selected>High+ (NOI ≥ 15)</option>
+              <option value="35">🔥 Golden Niches Only (NOI ≥ 35)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="maxCompFilter">Max Services</label>
+            <select id="maxCompFilter" class="input">
+              <option value="999999">Any Competition</option>
+              <option value="5000" selected>&lt; 5,000 Services</option>
+              <option value="2500">&lt; 2,500 Services</option>
+              <option value="1000">&lt; 1,000 Services (Micro Niche)</option>
+            </select>
+          </div>
+          <button type="submit" id="btnScan" class="btn-scan">
+            <span id="scanBtnIco">🚀</span>
+            <span id="scanBtnText">Find Winning Niches</span>
+          </button>
+          <div class="toggle-live-box" style="grid-column: 1 / -1;">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="liveSearchToggle" checked>
+              <span>🟢 Live Fiverr Search (Query live Page 1 results via real-time proxy)</span>
+            </label>
+            <span style="color:var(--muted);font-size:12px;">• Uncheck for instant offline preview</span>
+          </div>
+        </form>
+      </section>
+
+      <!-- KPI Summary Cards -->
+      <section class="kpi-row" id="kpiRow" style="display:none;">
+        <div class="kpi-card golden">
+          <span class="lbl">🏆 Top Golden Niche</span>
+          <span class="val" id="kpiTopNiche" style="font-size:1.15rem;line-height:1.3;">—</span>
+          <span class="sub" id="kpiTopScore">Highest calculated NOI score</span>
+        </div>
+        <div class="kpi-card">
+          <span class="lbl">📈 Average NOI</span>
+          <span class="val" id="kpiAvgNoi">—</span>
+          <span class="sub">Across all scanned candidate niches</span>
+        </div>
+        <div class="kpi-card">
+          <span class="lbl">🎯 Lowest Competition</span>
+          <span class="val" id="kpiLowestComp" style="font-size:1.1rem;line-height:1.3;">—</span>
+          <span class="sub">Smallest available competitor count</span>
+        </div>
+        <div class="kpi-card">
+          <span class="lbl">🛒 Highest Demand</span>
+          <span class="val" id="kpiHighestDemand" style="font-size:1.1rem;line-height:1.3;">—</span>
+          <span class="sub">Most active buyer orders in queue</span>
+        </div>
+      </section>
+
+      <!-- Discovered Niches Table -->
+      <section class="opportunity-table-card" id="resultsCard" style="display:none;">
+        <div class="table-top">
+          <div>
+            <div class="table-title">Discovered Niche Opportunities</div>
+            <small style="color:var(--muted);" id="resultCountLabel">Showing 0 long-tail niches sorted by NOI score</small>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input id="tableFilter" class="input table-search" placeholder="Filter discovered keywords...">
+            <a id="btnExportCsv" class="btn-action-sm btn-action-primary" href="#">💾 Export CSV</a>
+          </div>
+        </div>
+
+        <div class="table-container">
+          <table class="data-table" id="nicheTable">
+            <thead>
+              <tr>
+                <th style="width:45px;">#</th>
+                <th>Niche / Long-Tail Keyword</th>
+                <th>Source</th>
+                <th>NOI Score</th>
+                <th>Avg OIQ (P1)</th>
+                <th>Low-Rev P1 Gigs</th>
+                <th>Recency</th>
+                <th>Total Services</th>
+                <th>Price Range</th>
+                <th style="text-align:right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="nicheTableBody">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Empty State / Placeholder -->
+      <div id="loadingState" style="display:none;text-align:center;padding:4rem 2rem;">
+        <div style="font-size:2.5rem;margin-bottom:1rem;animation:spin 1s linear infinite;display:inline-block;">⚡</div>
+        <h3 style="font-family:var(--font-display);color:var(--ink);" id="loadingTitle">Scanning Live Fiverr Search &amp; Calculating NOI...</h3>
+        <p style="color:var(--muted);max-width:550px;margin:0.5rem auto;" id="loadingDesc">Querying live Fiverr search pages via real-time proxy, parsing live Page 1 listings, low-review seller barriers, and buyer demand.</p>
       </div>
 
-      <button type="submit" id="submitBtn" class="login-btn">
-        <span id="btnText">Unlock System →</span>
-      </button>
-    </form>
-
-    <div class="login-footer">
-      <span>Protected Workspace • GigCraft</span>
-    </div>
+    </main>
   </div>
 </div>
 
 <script>
-(() => {
-  const form = document.getElementById('loginForm');
-  const pwdInput = document.getElementById('passwordInput');
-  const toggleBtn = document.getElementById('togglePwd');
-  const errorAlert = document.getElementById('errorAlert');
-  const submitBtn = document.getElementById('submitBtn');
-  const btnText = document.getElementById('btnText');
+const $ = (id) => document.getElementById(id);
+let allCategories = [];
+let currentResults = [];
+let selectedCat = '';
 
-  // Toggle password visibility
-  toggleBtn.addEventListener('click', () => {
-    if (pwdInput.type === 'password') {
-      pwdInput.type = 'text';
-      toggleBtn.textContent = '🔒';
-    } else {
-      pwdInput.type = 'password';
-      toggleBtn.textContent = '👁️';
-    }
-    pwdInput.focus();
+async function api(url, opts = {}) {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+    ...opts
   });
+  if (!res.ok) {
+    let err = 'Request failed';
+    try { const j = await res.json(); err = j.detail || err; } catch {}
+    throw new Error(err);
+  }
+  return res.json();
+}
 
-  // Get redirect target from URL query
-  const urlParams = new URLSearchParams(window.location.search);
-  const redirectTarget = urlParams.get('redirect') || '/';
+function showToast(msg, type = 'info') {
+  const c = $('toastContainer');
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(() => t.remove(), 4000);
+}
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const password = pwdInput.value.trim();
-    if (!password) {
-      pwdInput.focus();
-      return;
-    }
-
-    errorAlert.classList.remove('show');
-    errorAlert.textContent = '';
-    submitBtn.disabled = true;
-    submitBtn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span><span>Verifying credentials…</span>';
-
+// Render KaTeX formula if available
+function initKaTeX() {
+  if (window.katex && $('formulaKatex')) {
     try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password })
-      });
+      window.katex.render(
+        "\\\\text{Enhanced Formula: } \\\\text{NOI} = \\\\frac{\\\\text{Avg OIQ} \\\\times \\\\text{Low-Review Gigs on P1} \\\\times \\\\text{Recency Score}}{\\\\text{Total Services}} \\\\times 1{,}000",
+        $('formulaKatex'),
+        { displayMode: true, throwOnError: false }
+      );
+    } catch {}
+  }
+}
 
-      const data = await res.json().catch(() => ({}));
+async function loadCategories() {
+  try {
+    const data = await api('/api/niche-finder/categories');
+    allCategories = data.categories || [];
+    renderCategoryChips();
+    updateSubcategories();
+  } catch (err) {
+    console.error('Failed to load categories', err);
+  }
+}
 
-      if (res.ok && data.success) {
-        submitBtn.innerHTML = '<span>Access Granted ✓</span>';
-        submitBtn.style.background = 'var(--ok)';
-        if (data.token) {
-          try { localStorage.setItem('gigcraft_auth_token', data.token); } catch {}
-        }
-        setTimeout(() => {
-          window.location.href = redirectTarget;
-        }, 150);
-      } else {
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = '<span id="btnText">Unlock System →</span>';
-        errorAlert.textContent = data.detail || 'Incorrect password. Access denied.';
-        errorAlert.classList.add('show');
-        pwdInput.focus();
-        pwdInput.select();
-      }
-    } catch (err) {
-      submitBtn.disabled = false;
-      submitBtn.innerHTML = '<span id="btnText">Unlock System →</span>';
-      errorAlert.textContent = 'Connection error. Please try again.';
-      errorAlert.classList.add('show');
-      pwdInput.focus();
+function renderCategoryChips() {
+  const container = $('categoryChips');
+  container.innerHTML = '<button type="button" class="chip active" data-cat="">🌟 All Categories</button>';
+
+  for (const cat of allCategories) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chip';
+    btn.dataset.cat = cat.id;
+    btn.textContent = (cat.icon ? cat.icon + ' ' : '') + cat.name;
+    btn.onclick = () => {
+      container.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      selectedCat = cat.id;
+      updateSubcategories();
+      triggerScan();
+    };
+    container.appendChild(btn);
+  }
+
+  container.querySelector('.chip').onclick = (e) => {
+    container.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    e.currentTarget.classList.add('active');
+    selectedCat = '';
+    updateSubcategories();
+    triggerScan();
+  };
+}
+
+function updateSubcategories() {
+  const select = $('subcategorySelect');
+  select.innerHTML = '<option value="">All Subcategories (Top Curated)</option>';
+
+  const cat = allCategories.find(c => c.id === selectedCat);
+  if (cat) {
+    for (const sub of cat.subcategories) {
+      const opt = document.createElement('option');
+      opt.value = sub.id;
+      opt.textContent = sub.name;
+      select.appendChild(opt);
     }
+  } else {
+    // List all subcategories
+    for (const c of allCategories) {
+      const grp = document.createElement('optgroup');
+      grp.label = c.name;
+      for (const sub of c.subcategories) {
+        const opt = document.createElement('option');
+        opt.value = sub.id;
+        opt.textContent = sub.name;
+        grp.appendChild(opt);
+      }
+      select.appendChild(grp);
+    }
+  }
+}
+
+async function triggerScan() {
+  const subcat = $('subcategorySelect').value;
+  const query = $('customQuery').value.trim();
+  const minNoi = Number($('minNoiFilter').value);
+  const maxComp = Number($('maxCompFilter').value);
+  const isLive = $('liveSearchToggle') ? $('liveSearchToggle').checked : true;
+
+  $('btnScan').disabled = true;
+  $('scanBtnIco').textContent = '⏳';
+  $('scanBtnText').textContent = isLive ? 'Scanning Live...' : 'Scanning...';
+  if ($('loadingTitle')) {
+    $('loadingTitle').textContent = isLive ? 'Scanning Live Fiverr Search & Calculating NOI...' : 'Evaluating Niche Market Heuristics...';
+  }
+  if ($('loadingDesc')) {
+    $('loadingDesc').textContent = isLive
+      ? 'Querying live Fiverr search results via real-time proxy...'
+      : 'Calculating NOI index based on competition volume, queue density, and recency velocity.';
+  }
+  $('loadingState').style.display = 'block';
+  $('resultsCard').style.display = 'none';
+  $('kpiRow').style.display = 'none';
+
+  try {
+    const payload = {
+      category: selectedCat || undefined,
+      subcategory: subcat || undefined,
+      query: query || undefined,
+      live: isLive,
+      min_noi: minNoi,
+      max_competition: maxComp,
+      limit: query ? 8 : (subcat ? 12 : 16)
+    };
+
+    const res = await api('/api/niche-finder/scan', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+
+    currentResults = res.results || [];
+    renderResults(res);
+  } catch (err) {
+    showToast(err.message || 'Scan failed', 'error');
+  } finally {
+    $('btnScan').disabled = false;
+    $('scanBtnIco').textContent = '🚀';
+    $('scanBtnText').textContent = 'Find Winning Niches';
+    $('loadingState').style.display = 'none';
+  }
+}
+
+function renderResults(res) {
+  const items = currentResults;
+  $('kpiRow').style.display = 'grid';
+  $('resultsCard').style.display = 'block';
+
+  $('kpiTopNiche').textContent = res.top_golden_niche || '—';
+  $('kpiAvgNoi').textContent = res.average_noi || '0';
+  $('kpiLowestComp').textContent = res.lowest_competition_niche || '—';
+  $('kpiHighestDemand').textContent = res.highest_demand_niche || '—';
+
+  // Update CSV download link
+  const qParams = new URLSearchParams();
+  if (selectedCat) qParams.set('category', selectedCat);
+  if ($('subcategorySelect').value) qParams.set('subcategory', $('subcategorySelect').value);
+  if ($('customQuery').value.trim()) qParams.set('query', $('customQuery').value.trim());
+  if ($('minNoiFilter').value) qParams.set('min_noi', $('minNoiFilter').value);
+  if ($('maxCompFilter').value) qParams.set('max_competition', $('maxCompFilter').value);
+  $('btnExportCsv').href = '/api/niche-finder/export.csv?' + qParams.toString();
+
+  filterAndRenderTable();
+}
+
+function filterAndRenderTable() {
+  const filterText = ($('tableFilter').value || '').toLowerCase().trim();
+  const filtered = currentResults.filter(i =>
+    !filterText ||
+    i.niche.toLowerCase().includes(filterText) ||
+    i.category.toLowerCase().includes(filterText) ||
+    i.subcategory.toLowerCase().includes(filterText)
+  );
+
+  $('resultCountLabel').textContent = 'Showing ' + filtered.length + ' of ' + currentResults.length + ' long-tail niches sorted by NOI score';
+  const tbody = $('nicheTableBody');
+  tbody.innerHTML = '';
+
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:2.5rem;color:var(--muted);">No niches match the current filters. Try lowering the Minimum NOI or raising the Max Services limit.</td></tr>';
+    return;
+  }
+
+  filtered.forEach((item, index) => {
+    const tr = document.createElement('tr');
+    tr.id = 'row-' + encodeURIComponent(item.niche).replace(/[^a-zA-Z0-9]/g, '_');
+
+    let badgeClass = 'noi-saturated';
+    if (item.verdict === 'golden') badgeClass = 'noi-golden';
+    else if (item.verdict === 'high') badgeClass = 'noi-high';
+    else if (item.verdict === 'moderate') badgeClass = 'noi-moderate';
+
+    const tagsHtml = (item.tags || []).slice(0, 3).map(t => '<span class="niche-tag">' + t + '</span>').join('');
+
+    const sourceBadge = item.data_source === 'live-fiverr'
+      ? '<span class="badge-source live" title="Live data fetched directly from Fiverr search page">🟢 Live Fiverr</span>'
+      : item.data_source === 'cached'
+      ? '<span class="badge-source cached" title="From previous SQLite deep crawl">🔵 Cached Crawl</span>'
+      : '<span class="badge-source estimate" title="Derived market estimate (offline)">🟡 Estimate</span>';
+
+    tr.innerHTML =
+      '<td><span style="font-weight:700;color:var(--muted);">#' + (index + 1) + '</span></td>' +
+      '<td>' +
+        '<div class="niche-title-cell">' +
+          '<span class="niche-name">' + item.niche + '</span>' +
+          '<div class="niche-meta">' +
+            '<span>' + item.category + ' › ' + item.subcategory + '</span>' +
+            tagsHtml +
+          '</div>' +
+        '</div>' +
+      '</td>' +
+      '<td>' + sourceBadge + '</td>' +
+      '<td>' +
+        '<span class="noi-badge ' + badgeClass + '" title="Formula: (' + item.avg_oiq + ' × ' + item.low_review_p1_count + ' × ' + item.recency_score + ' / ' + item.total_services + ') × 1000">' +
+          item.verdict_label + ' <strong>' + item.noi + '</strong>' +
+        '</span>' +
+      '</td>' +
+      '<td>' +
+        '<span class="badge-queue">🛒 ' + item.avg_oiq + ' / gig</span>' +
+      '</td>' +
+      '<td>' +
+        '<span class="badge-p1">⭐ ' + item.low_review_p1_count + ' of ' + item.p1_sample_size + '</span>' +
+      '</td>' +
+      '<td>' +
+        '<span title="' + (item.recency_details || '') + '" style="cursor:help;font-weight:600;color:var(--ink);">' + item.recency_score + '/10</span>' +
+      '</td>' +
+      '<td>' +
+        '<span class="badge-services">' + Number(item.total_services).toLocaleString() + '</span>' +
+      '</td>' +
+      '<td>' +
+        '<span style="font-size:12px;color:var(--muted);">' + item.suggested_price_range + '</span>' +
+      '</td>' +
+      '<td style="text-align:right;white-space:nowrap;">' +
+        '<div style="display:inline-flex;gap:4px;">' +
+          '<button type="button" class="btn-action-sm btn-recheck" data-niche="' + encodeURIComponent(item.niche) + '" title="Query Fiverr search live right now for this niche">' +
+            '<span>⚡ Check Live</span>' +
+          '</button>' +
+          '<a class="btn-action-sm btn-action-primary" href="/?niche=' + encodeURIComponent(item.niche) + '" title="Generate copy-ready listing draft in Studio">' +
+            '<span>⚡ Draft</span>' +
+          '</a>' +
+          '<a class="btn-action-sm" href="/advanced?niche=' + encodeURIComponent(item.niche) + '" title="Run 50-competitor deep crawl in Lab">' +
+            '<span>🔬 Lab</span>' +
+          '</a>' +
+          '<button type="button" class="btn-action-sm btn-copy" data-niche="' + encodeURIComponent(item.niche) + '" title="Copy niche keyword">' +
+            '<span>📋</span>' +
+          '</button>' +
+        '</div>' +
+      '</td>';
+
+    const copyBtn = tr.querySelector('.btn-copy');
+    if (copyBtn) {
+      copyBtn.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(item.niche);
+          copyBtn.textContent = '✓';
+          setTimeout(() => copyBtn.textContent = '📋', 1500);
+        } catch {}
+      };
+    }
+
+    const recheckBtn = tr.querySelector('.btn-recheck');
+    if (recheckBtn) {
+      recheckBtn.onclick = async () => {
+        recheckBtn.disabled = true;
+        const origContent = recheckBtn.innerHTML;
+        recheckBtn.innerHTML = '<span>⏳ Checking...</span>';
+        try {
+          const res = await api('/api/niche-finder/check-single', {
+            method: 'POST',
+            body: JSON.stringify({ niche: item.niche, category: item.category, subcategory: item.subcategory })
+          });
+          if (res && res.item) {
+            const idx = currentResults.findIndex(r => r.niche === item.niche);
+            if (idx >= 0) currentResults[idx] = res.item;
+            showToast('🟢 Live checked "' + item.niche + '": ' + res.item.total_services + ' gigs found, NOI: ' + res.item.noi, 'success');
+            filterAndRenderTable();
+            const updatedRow = document.getElementById('row-' + encodeURIComponent(item.niche).replace(/[^a-zA-Z0-9]/g, '_'));
+            if (updatedRow) {
+              updatedRow.classList.add('row-pulse');
+              setTimeout(() => updatedRow.classList.remove('row-pulse'), 1600);
+            }
+          }
+        } catch (err) {
+          showToast('Live check failed: ' + (err.message || err), 'error');
+          recheckBtn.disabled = false;
+          recheckBtn.innerHTML = origContent;
+        }
+      };
+    }
+
+    tbody.appendChild(tr);
   });
-})();
+}
+
+$('scanForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  triggerScan();
+});
+
+$('subcategorySelect').addEventListener('change', () => {
+  triggerScan();
+});
+
+$('minNoiFilter').addEventListener('change', () => {
+  triggerScan();
+});
+
+$('maxCompFilter').addEventListener('change', () => {
+  triggerScan();
+});
+
+$('tableFilter').addEventListener('input', () => {
+  filterAndRenderTable();
+});
+
+window.addEventListener('DOMContentLoaded', async () => {
+  initKaTeX();
+  await loadCategories();
+  // Run initial scan automatically for instant delight!
+  triggerScan();
+});
 </script>
 </body>
 </html>`;
+

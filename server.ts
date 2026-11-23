@@ -12,7 +12,8 @@ import { readerFetcher } from "./src/fiverr_fetcher.js";
 import { csvCell } from "./src/csv.js";
 import { securityHeaders } from "./src/security.js";
 import { apiLimiter } from "./src/rate_limit.js";
-import { SIMPLE_HTML, INDEX_HTML } from "./src/views.js";
+import { SIMPLE_HTML, INDEX_HTML, NICHE_FINDER_HTML } from "./src/views.js";
+import { nicheFinderEngine } from "./src/niche_finder.js";
 
 // Attach the persistent reader cache so repeat crawls of the same niche
 // within the TTL don't burn Jina quota.
@@ -99,6 +100,11 @@ app.get("/", (req, res) => {
 app.get("/advanced", (req, res) => {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.send(INDEX_HTML);
+});
+
+app.get("/niche-finder", (req, res) => {
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.send(NICHE_FINDER_HTML);
 });
 
 // API Routes
@@ -236,6 +242,111 @@ ${gig.cta || ""}
   res.send(md);
 });
 
+// Niche Finder Endpoints (1-Click Enhanced NOI Formula)
+app.get("/api/niche-finder/categories", (_req, res) => {
+  try {
+    const categories = nicheFinderEngine.getCategories();
+    res.json({ categories });
+  } catch (err: any) {
+    res.status(500).json({ detail: err.message || "Failed to load categories" });
+  }
+});
+
+app.post("/api/niche-finder/scan", async (req, res) => {
+  try {
+    const { category, subcategory, query, live, min_noi, max_competition, limit } = req.body || {};
+    const outcome = await nicheFinderEngine.scan({
+      category: typeof category === "string" ? category : undefined,
+      subcategory: typeof subcategory === "string" ? subcategory : undefined,
+      query: typeof query === "string" ? query.slice(0, 100) : undefined,
+      live: typeof live === "boolean" ? live : true,
+      min_noi: Number.isFinite(Number(min_noi)) ? Number(min_noi) : undefined,
+      max_competition: Number.isFinite(Number(max_competition)) ? Number(max_competition) : undefined,
+      limit: clampInt(limit, 1, 50, 25),
+    });
+    res.json(outcome);
+  } catch (err: any) {
+    res.status(500).json({ detail: err.message || "Failed to scan niches" });
+  }
+});
+
+app.post("/api/niche-finder/check-single", async (req, res) => {
+  try {
+    const { niche, category, subcategory } = req.body || {};
+    if (!niche || typeof niche !== "string" || !niche.trim()) {
+      return res.status(400).json({ detail: "Niche keyword is required" });
+    }
+    const item = await nicheFinderEngine.scanSingleNiche(
+      niche.trim(),
+      typeof category === "string" ? category : "Custom",
+      typeof subcategory === "string" ? subcategory : "Live Check",
+      true
+    );
+    res.json({ item });
+  } catch (err: any) {
+    res.status(500).json({ detail: err.message || "Failed to verify niche live" });
+  }
+});
+
+app.get("/api/niche-finder/export.csv", async (req, res) => {
+  try {
+    const { category, subcategory, query, min_noi, max_competition, limit } = req.query;
+    const outcome = await nicheFinderEngine.scan({
+      category: typeof category === "string" ? category : undefined,
+      subcategory: typeof subcategory === "string" ? subcategory : undefined,
+      query: typeof query === "string" ? query.slice(0, 100) : undefined,
+      min_noi: Number.isFinite(Number(min_noi)) ? Number(min_noi) : undefined,
+      max_competition: Number.isFinite(Number(max_competition)) ? Number(max_competition) : undefined,
+      limit: clampInt(limit, 1, 100, 50),
+    });
+
+    const headers = [
+      "Rank",
+      "Niche",
+      "Category",
+      "Subcategory",
+      "NOI Score",
+      "Verdict",
+      "Avg Orders in Queue (P1)",
+      "Low Review Gigs on P1",
+      "P1 Sample Size",
+      "Recency Score (1-10)",
+      "Recency Details",
+      "Total Services (Competition)",
+      "Price Range",
+      "Ranking Difficulty",
+      "Buyer Demand",
+      "Tags",
+    ];
+
+    const rows = outcome.results.map((item, idx) => [
+      idx + 1,
+      item.niche,
+      item.category,
+      item.subcategory,
+      item.noi,
+      item.verdict_label,
+      item.avg_oiq,
+      item.low_review_p1_count,
+      item.p1_sample_size,
+      item.recency_score,
+      item.recency_details,
+      item.total_services,
+      item.suggested_price_range,
+      item.ranking_difficulty,
+      item.buyer_demand,
+      (item.tags || []).join(", "),
+    ]);
+
+    const lines = [headers, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="niche_opportunities.csv"');
+    res.send(lines);
+  } catch (err: any) {
+    res.status(500).send(`Error generating CSV: ${err.message || err}`);
+  }
+});
+
 // Jobs Endpoints (Lab & Crawler)
 app.post("/api/jobs", (req, res) => {
   const { niche, limit } = req.body;
@@ -356,17 +467,13 @@ app.post("/api/jobs/:job_id/cancel", (req, res) => {
   res.json(job);
 });
 
-// AI Semantic Audit Endpoints
+// AI Semantic Audit Endpoints (Deactivated — Feature Rolling Out)
 app.post("/api/jobs/:job_id/ai-runs", async (req, res) => {
-  const job = crawlerManager.getJob(req.params.job_id);
-  if (!job) {
-    res.status(404).json({ detail: "Job not found" });
-    return;
-  }
-  const { mode, max_gigs } = req.body || {};
-  const safeMode = VALID_AI_MODES.has(mode) ? mode : "standard";
-  const run = aiEngine.startAudit(req.params.job_id, safeMode, clampInt(max_gigs, 1, 50, 10));
-  res.status(202).json(run);
+  res.status(503).json({
+    detail: "Rolling out this feature: The AI Semantic Audit is currently deactivated.",
+    status: "rolling_out",
+    feature: "audit",
+  });
 });
 
 app.get("/api/jobs/:job_id/ai-runs", (req, res) => {
@@ -392,20 +499,13 @@ app.get("/api/ai-runs/:run_id/result", (req, res) => {
   res.json(result);
 });
 
-// Gig Builder Endpoints
+// Gig Builder Endpoints (Deactivated — Feature Rolling Out)
 app.post("/api/jobs/:job_id/generation-runs", async (req, res) => {
-  const job = crawlerManager.getJob(req.params.job_id);
-  if (!job) {
-    res.status(404).json({ detail: "Job not found" });
-    return;
-  }
-  const body = req.body && typeof req.body === "object" ? req.body : {};
-  if (body.mode && !VALID_AI_MODES.has(body.mode)) {
-    res.status(400).json({ detail: "Invalid mode. Use dry_run, test, standard, or deep." });
-    return;
-  }
-  const run = aiEngine.startBuilderRun(req.params.job_id, body);
-  res.status(202).json(run);
+  res.status(503).json({
+    detail: "Rolling out this feature: The Gig Builder is currently deactivated.",
+    status: "rolling_out",
+    feature: "builder",
+  });
 });
 
 app.get("/api/jobs/:job_id/generation-runs", (req, res) => {
@@ -437,8 +537,9 @@ app.post("/api/generation-runs/:run_id/approval", (req, res) => {
     res.status(404).json({ detail: "Builder run not found" });
     return;
   }
-  // Persist the approval so it survives restarts (in-memory only was a bug).
-  const updated = storage.updateGenerationRun(run.id, { approval_status: "approved" });
+  const rawStatus = typeof req.body?.status === "string" ? req.body.status.toLowerCase().trim() : "approved";
+  const validStatus = ["approved", "rejected", "draft"].includes(rawStatus) ? rawStatus : "approved";
+  const updated = storage.updateGenerationRun(run.id, { approval_status: validStatus });
   res.json(updated);
 });
 
@@ -511,12 +612,36 @@ app.get("/download/:filename", (req, res) => {
       } else if (format === "csv") {
         res.setHeader("Content-Type", "text/csv");
         res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
-        const headers = ["id", "title", "seller_name", "seller_level", "starting_price_usd", "rating", "review_count", "url"];
-        const lines = [headers.map(csvCell).join(",")];
-        for (const r of lean) {
-          lines.push(headers.map((h) => csvCell(r[h])).join(","));
-        }
-        res.send(lines.join("\n"));
+        const headers = [
+          "rank",
+          "title",
+          "seller",
+          "seller_level",
+          "seller_country",
+          "price_usd",
+          "rating",
+          "reviews",
+          "online",
+          "video",
+          "tags",
+          "url",
+        ];
+        const rows = lean.map((g: any) => [
+          g.search?.global_position || "",
+          g.title || "",
+          g.seller_name || g.seller_username || "",
+          g.seller_level || "",
+          g.seller_country || "",
+          g.starting_price_usd ?? "",
+          g.rating ?? "",
+          g.review_count ?? "",
+          g.search?.seller_online ? "Yes" : "No",
+          g.has_video ? "Yes" : "No",
+          (g.related_tags || []).join(", "),
+          g.url || "",
+        ]);
+        const lines = [headers, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");
+        res.send(lines);
         return;
       }
     }

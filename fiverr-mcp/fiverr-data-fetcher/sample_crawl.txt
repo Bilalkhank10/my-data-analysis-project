@@ -1,0 +1,35 @@
+SAMPLE CRAWL OUTPUT
+===================
+
+Niche: looker studio dashboard
+Source: reader-search
+Available Market Gigs: 438
+Scanned Pages: 1
+Gigs Extracted: 2
+
+--------------------------------------------------------------------------------
+[GIG 1]
+Title: I will build a custom Looker Studio dashboard with automated refresh
+Seller: Tariq Mahmood (@analytics_pro)
+Level: Level 2
+Country: Pakistan
+Rating: 5.0 (84 reviews)
+Starting Price: $45 USD
+URL: https://www.fiverr.com/analytics_pro/build-custom-looker-studio-dashboard
+
+PACKAGES:
+1. Basic ($45) - 2 days delivery, 2 revisions
+   Includes: 1 Page Dashboard, 1 Connected Data Source, Basic KPIs
+2. Standard ($90) - 3 days delivery, 4 revisions
+   Includes: 3 Page Report, Up to 3 Data Sources, Custom Date Filters
+3. Premium ($180) - 5 days delivery, Unlimited revisions
+   Includes: Multi-page Dashboard, Blended Data Sources, Daily Refresh
+
+FAQS:
+- What access do I need to provide?
+  You can share viewer or editor access to your data source.
+- Can you blend multiple data sources?
+  Yes, blending GA4, Google Ads, and CRM data is supported.
+
+TAGS: looker studio, google data studio, dashboard, data visualization, power bi
+--------------------------------------------------------------------------------

@@ -1,0 +1,27 @@
+FIVERR DATA FETCHER SKILL - QUICK REFERENCE
+=============================================
+
+PURPOSE:
+Enables AI agents to crawl public Fiverr search listings and extract full gig details
+without requiring logins, accounts, or CAPTCHA bypasses.
+
+KEY ARCHITECTURE:
+- Jina Reader Proxy: Requests routed through https://r.jina.ai/<target_url> to obtain
+  clean markdown representations.
+- Two-Stage Execution:
+    Stage 1: Search discovery (ranks, sponsored vs organic, cards, pricing)
+    Stage 2: Detail extraction (3 packages, FAQs, buyer reviews, seller details)
+- Caching: SQLite persistent cache (data/gigcraft.db -> reader_cache) with 6h TTL.
+- Fallback: Deterministic simulated sample if network or proxy is unreachable.
+
+CLI USAGE:
+  python test_fetch.py search "looker studio" --limit 5
+  python test_fetch.py detail "https://www.fiverr.com/user/slug"
+  python test_fetch.py crawl "power bi" --limit 3
+
+ENVIRONMENT VARIABLES:
+  JINA_API_KEY              Optional free API key for higher rate limits (~500 RPM)
+  MAX_CONCURRENCY           Parallel detail fetch workers (default: 2, range: 1-5)
+  REQUEST_DELAY_SECONDS     Polite sleep between detail requests (default: 2.0s)
+  MAX_SEARCH_PAGES          Max search pagination pages (default: 5)
+  CRAWL_CACHE_TTL_SECONDS   Cache retention window (default: 21600s / 6h)
